@@ -53,3 +53,13 @@ git -C ~/.claude/skills add -A && git -C ~/.claude/skills commit -m "Update skil
 ```
 
 - The pull is fast-forward only. If two machines changed the same files before syncing, it stops without merging and the conflict has to be resolved by hand.
+
+## Obsidian notes
+
+`tools/build_obsidian_notes.py` writes every skill into an Obsidian vault, so Graph view shows the skills as a network coloured by source. Each skill gets a note with its description, group, the 3 closest skills and the full SKILL.md; each source gets a group note; `Tất cả skill` is the index. Notes go to `<vault>/Skills`, which the script deletes and rewrites on each run.
+
+```bash
+uv run --with pyyaml python tools/build_obsidian_notes.py "<path to vault>"
+```
+
+Obsidian keeps graph settings in memory and writes them back, so close Graph view before running the script, then run **Reload app without saving** from the command palette to load the group colours. A skill from a source the script does not know yet lands in the `Khác` group: add a rule for its commit in `group_of()`.
