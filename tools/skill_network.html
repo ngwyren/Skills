@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mạng nơ-ron skill</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='.5' y='.5' width='15' height='15' rx='3.5' fill='%23ffffff' stroke='%23d0d4da'/%3E%3Cpath d='M8 8 3 4M8 8l5-3M8 8l-1 6M8 8l5 4' stroke='%23111418' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23111418'/%3E%3C/svg%3E">
+<!-- Template for tools/build_obsidian_notes.py, which fills in the skill data and writes <vault>/Skills/skill-network.html. -->
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --ink: #111418;
+    --ink-2: #4a525e;
+    --ink-3: #6b7380;
+    --hair: rgba(17, 20, 24, .13);
+    --accent: #111418;
+    --glass: rgba(255, 255, 255, .78);
+    --wash: rgba(17, 20, 24, .055); /* hover background */
+    --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #net { cursor: grab; touch-action: none; outline: none; }
+  #net.drag { cursor: grabbing; }
+  #net.hot { cursor: pointer; }
+  .ui { position: fixed; z-index: 2; }
+  .scrim { position: fixed; z-index: 1; pointer-events: none; }
+  .scrim.l { left: 0; top: 0; bottom: 0; width: 360px; background: linear-gradient(90deg, rgba(255, 255, 255, .86) 0, rgba(255, 255, 255, .6) 62%, rgba(255, 255, 255, 0) 100%); }
+  .scrim.r { right: 0; bottom: 0; width: 460px; height: 320px; background: radial-gradient(ellipse at 100% 100%, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, .5) 45%, rgba(255, 255, 255, 0) 72%); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; border: 0; } /* for screen readers only */
+
+  .pill { display: flex; align-items: center; border-radius: 999px; background: var(--glass); border: 1px solid var(--hair);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .route-pill { top: 20px; right: 24px; gap: 2px; padding: 4px 5px; }
+  .route-pill .end { display: flex; align-items: center; gap: 7px; padding: 4px 6px 4px 11px; border-radius: 999px; }
+  .route-pill .end:focus-within { background: var(--wash); }
+  .code { font-size: 11px; font-weight: 700; letter-spacing: .05em; }
+  .route-pill input { width: 132px; background: none; border: 0; outline: 0; color: var(--ink-2); font-size: 12.5px; padding: 1px 0;
+    text-overflow: ellipsis; }
+  .route-pill input:focus { color: var(--ink); }
+  .swap { border: 0; background: none; color: var(--ink-3); width: 26px; height: 26px; border-radius: 50%; padding: 0; }
+  .swap:hover { color: var(--ink); background: var(--wash); }
+
+  .search { top: 68px; right: 24px; gap: 8px; padding: 6px 8px 6px 13px; width: 220px; color: var(--ink-3); }
+  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 12.5px; color: var(--ink); }
+  .search input::placeholder { color: var(--ink-3); }
+  .search kbd { font: 10.5px var(--font); color: var(--ink-3); border: 1px solid var(--hair); border-radius: 5px; padding: 0 5px; }
+
+  .left { left: 26px; bottom: 22px; width: 300px; display: flex; flex-direction: column; gap: 26px; }
+  .big { display: flex; align-items: baseline; gap: 7px; font-size: 58px; font-weight: 300; letter-spacing: -.03em; line-height: 1; }
+  .big .unit { font-size: 14px; letter-spacing: 0; color: var(--ink-2); font-weight: 400; }
+  .readout .sub { margin: 9px 0 14px; color: var(--ink-2); font-size: 12px; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+  .kv b { color: var(--ink); font-weight: 500; }
+  #spark { display: block; width: 300px; height: 54px; margin-top: 6px; overflow: visible; }
+  .axis { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--ink-3); margin-top: 3px; }
+  .axis span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; font-size: 13px;
+    font-weight: 600; text-align: left; }
+  .count { font-size: 10.5px; font-weight: 500; color: var(--ink-2); border: 1px solid var(--hair); border-radius: 999px; padding: 1px 8px; }
+  .chev { margin-left: auto; color: var(--ink-3); transition: transform .2s; font-weight: 400; }
+  #traceBtn[aria-expanded="false"] .chev, #groupsBtn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  #hopList { list-style: none; margin: 10px 0 0; padding: 0; max-height: 28vh; overflow: auto; scrollbar-width: thin;
+    scrollbar-color: rgba(17, 20, 24, .22) transparent; }
+  #hopList li { position: relative; }
+  #hopList li::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: rgba(17, 20, 24, .28); }
+  #hopList li:first-child::before { top: 50%; }
+  #hopList li:last-child::before { bottom: 50%; }
+  #hopList li:only-child::before { display: none; }
+  .hop { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 5px 0;
+    border: 0; background: none; text-align: left; color: var(--ink-2); font-size: 12.5px; }
+  .hop:hover { color: var(--ink); }
+  .hop .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); background: var(--bg); position: relative; }
+  .hop.end .dot { background: var(--accent); }
+  .hop .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hop .nm small { color: var(--ink-3); margin-left: 6px; font-size: 11px; }
+  .hop .val { color: var(--ink-3); font-size: 11.5px; }
+
+  .stats { right: 26px; bottom: 22px; width: 284px; display: flex; flex-direction: column; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+  .grid b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -.02em; line-height: 1.05; }
+  .grid span { font-size: 11.5px; color: var(--ink-2); }
+  #groupsBtn { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--hair); font-weight: 500; }
+  #groupsPanel { order: -1; margin-bottom: 14px; padding: 8px; border-radius: 14px; background: var(--glass); border: 1px solid var(--hair);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #legend { list-style: none; margin: 0; padding: 0; }
+  .lg { display: grid; grid-template-columns: 11px minmax(0, 1fr) auto; gap: 9px; align-items: center; width: 100%; padding: 5px 7px;
+    border: 0; border-radius: 8px; background: none; text-align: left; font-size: 12.5px; color: var(--ink-2); }
+  .lg:hover { background: var(--wash); color: var(--ink); }
+  .lg[aria-pressed="true"] { background: rgba(17, 20, 24, .09); color: var(--ink); }
+  .lg .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); }
+  .colored .sw { background: var(--c); border-color: var(--c); }
+  .lg .n { color: var(--ink-3); font-size: 11.5px; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin: 6px 7px 2px; padding-top: 8px; border-top: 1px solid var(--hair);
+    font-size: 12px; color: var(--ink-2); cursor: pointer; }
+  .toggle input { accent-color: var(--accent); margin: 0; }
+
+  .zoom { left: 50%; bottom: 22px; transform: translateX(-50%); gap: 2px; padding: 4px; }
+  .zoom button { width: 34px; height: 28px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font-size: 15px; padding: 0; }
+  .zoom button:hover { background: var(--wash); color: var(--ink); }
+  .zoom button svg { display: block; margin: auto; }
+  .zoom .sep { width: 1px; height: 16px; background: var(--hair); margin: 0 3px; }
+  .hint { left: 50%; bottom: 66px; transform: translateX(-50%); font-size: 11.5px; color: var(--ink-3); white-space: nowrap;
+    transition: opacity .8s; pointer-events: none; }
+
+  .card { left: 0; top: 0; width: 304px; padding: 13px 15px 14px; border-radius: 14px; background: rgba(255, 255, 255, .92);
+    border: 1px solid rgba(17, 20, 24, .14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 1px 2px rgba(17, 20, 24, .06), 0 12px 32px rgba(17, 20, 24, .12); transition: opacity .2s; }
+  @media (prefers-reduced-motion: no-preference) {
+    .card:not([hidden]) { animation: card-in .3s cubic-bezier(.2, .7, .2, 1); }
+    @keyframes card-in { from { opacity: 0; translate: 0 6px; } }
+  }
+  .card-head { display: flex; align-items: center; gap: 8px; }
+  .card-head strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .chip { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; color: var(--ink); background: rgba(17, 20, 24, .07);
+    border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+  .x { margin-left: auto; border: 0; background: none; color: var(--ink-3); width: 24px; height: 24px; flex: none; border-radius: 50%;
+    font-size: 17px; line-height: 1; padding: 0; }
+  .x:hover { color: var(--ink); background: var(--wash); }
+  .meta { margin: 4px 0 8px; font-size: 11.5px; color: var(--ink-3); }
+  .desc { margin: 0; font-size: 12.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow: hidden; }
+  .desc.open { display: block; max-height: 38vh; overflow: auto; }
+  .more { border: 0; background: none; padding: 3px 0 0; color: var(--accent); font-size: 11.5px; text-decoration: underline;
+    text-underline-offset: 2px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .btn { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--hair);
+    background: rgba(255, 255, 255, .7); color: var(--ink); font-size: 11.5px; text-decoration: none; }
+  .btn:hover { border-color: rgba(17, 20, 24, .38); background: #f3f4f6; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #2c323b; border-color: #2c323b; }
+
+  .tip { left: 0; top: 0; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: rgba(255, 255, 255, .96);
+    box-shadow: 0 4px 14px rgba(17, 20, 24, .1);
+    border: 1px solid var(--hair); font-size: 12px; white-space: nowrap; }
+  .tip small { color: var(--ink-3); margin-left: 7px; font-size: 11px; }
+  .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-2); font-size: 12.5px; letter-spacing: .02em; }
+
+  @media (max-width: 900px) { .readout { display: none; } }
+  @media (max-width: 760px) {
+    .search, .stats, .hint, .scrim { display: none; }
+    .left { right: 26px; width: auto; bottom: 70px; }
+    .route-pill input { width: 92px; }
+  }
+  @media (max-height: 640px) { .readout { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="net" tabindex="0" role="img"
+  aria-label="Mạng nơ-ron skill ba chiều: mỗi chấm đen là một skill, skill cùng nhóm tụ thành một cụm; đường mảnh nối hai skill gần nghĩa và có xung thần kinh chạy qua. Mạng luôn tự quay chậm. Kéo để xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần và xem skill; phím mũi tên cũng xoay được."></canvas>
+
+<div class="scrim l" aria-hidden="true"></div><div class="scrim r" aria-hidden="true"></div>
+<h1 class="sr-only">Mạng nơ-ron skill</h1>
+
+<div class="ui pill route-pill" role="group" aria-label="Đường truyền tín hiệu giữa hai skill">
+  <label class="end"><span class="code" id="fromCode">---</span><input id="from" list="names" autocomplete="off" spellcheck="false" aria-label="Skill đầu"></label>
+  <button class="swap" id="swap" type="button" aria-label="Đảo chiều đường truyền" title="Đảo chiều">→</button>
+  <label class="end"><span class="code" id="toCode">---</span><input id="to" list="names" autocomplete="off" spellcheck="false" aria-label="Skill cuối"></label>
+</div>
+<label class="ui pill search"><span aria-hidden="true">⌕</span><input id="q" list="names" autocomplete="off" spellcheck="false" placeholder="Tìm skill" aria-label="Tìm skill"><kbd>/</kbd></label>
+<datalist id="names"></datalist>
+
+<div class="ui left">
+  <section class="readout" aria-live="polite">
+    <div class="big"><span class="num" id="hops">–</span><span class="unit">bước</span></div>
+    <p class="sub" id="routeSub"></p>
+    <div class="kv"><span>Độ gần trung bình</span><b class="num" id="avg">–</b></div>
+    <svg id="spark" viewBox="0 0 300 54" aria-hidden="true"></svg>
+    <div class="axis"><span id="axFrom"></span><span>độ gần từng bước</span><span id="axTo"></span></div>
+  </section>
+  <section class="trace">
+    <button class="head" id="traceBtn" type="button" aria-expanded="true" aria-controls="hopList">Đường truyền <span class="count" id="hopCount">–</span><span class="chev" aria-hidden="true">⌃</span></button>
+    <ol id="hopList"></ol>
+  </section>
+</div>
+
+<section class="ui stats" aria-label="Thống kê">
+  <div class="grid">
+    <div><b class="num" id="sSkills"></b><span>Nơ-ron (skill)</span></div>
+    <div><b class="num" id="sLinks"></b><span>Khớp nối gần nghĩa</span></div>
+    <div><b class="num" id="sGroups"></b><span>Cụm (nhóm)</span></div>
+    <div><b class="num" id="sCross"></b><span>Sợi nối giữa các cụm</span></div>
+  </div>
+  <div id="groupsPanel" hidden>
+    <ul id="legend"></ul>
+    <label class="toggle"><input type="checkbox" id="colorBy"> Tô màu theo nhóm</label>
+  </div>
+  <button class="head" id="groupsBtn" type="button" aria-expanded="false" aria-controls="groupsPanel">Nhóm <span class="count" id="gCount"></span><span class="chev" aria-hidden="true">⌃</span></button>
+</section>
+
+<div class="ui pill zoom" role="group" aria-label="Điều khiển">
+  <button type="button" id="zOut" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+  <button type="button" id="zIn" aria-label="Phóng to" title="Phóng to">+</button>
+  <button type="button" id="zReset" aria-label="Về góc nhìn ban đầu" title="Về góc nhìn ban đầu">↻</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button type="button" id="zLive" aria-label="Chuyển động" aria-pressed="true" title="Tạm dừng chuyển động"></button>
+</div>
+<div class="ui hint" id="hint">Kéo để xoay · chuột phải để dời · cuộn để phóng to · bấm một nơ-ron để bay tới gần</div>
+
+<div class="ui card" id="card" hidden role="dialog" aria-labelledby="cName">
+  <div class="card-head"><strong id="cName"></strong><span class="chip" id="cGroup"></span><button class="x" id="cClose" type="button" aria-label="Đóng">×</button></div>
+  <p class="meta" id="cMeta"></p>
+  <p class="desc" id="cDesc"></p>
+  <button class="more" id="cMore" type="button">Xem thêm</button>
+  <div class="acts">
+    <a class="btn primary" id="cNote">Mở note</a>
+    <a class="btn" id="cFile" target="_blank" rel="noopener">SKILL.md</a>
+    <button class="btn" id="cFrom" type="button">Làm điểm đầu</button>
+    <button class="btn" id="cTo" type="button">Làm điểm cuối</button>
+  </div>
+</div>
+<div class="ui tip" id="tip" hidden><b id="tipName"></b><small id="tipGroup"></small></div>
+<div class="ui status" id="status">Đang dựng mạng nơ-ron…</div>
+<noscript><p class="ui status">Trang này cần bật JavaScript.</p></noscript>
+
+<script>const DATA = /*__SKILL_DATA__*/null;</script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const D = DATA;
+  if (!D || !D.nodes || !D.nodes.length) { $('status').textContent = 'Không có dữ liệu skill.'; return; }
+
+  const TAU = Math.PI * 2, LAYOUT_V = 'net3d-1';
+  const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .11, ROT = .0055;
+  const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const NF = new Intl.NumberFormat('vi-VN'), fmt = n => NF.format(n);
+
+  // ---------- data ----------
+  const groups = D.groups, GN = groups.length, nodes = D.nodes, N = nodes.length, links = D.links, L = links.length;
+  const nm = i => nodes[i][0], gp = i => nodes[i][1];
+  const byName = new Map(nodes.map((n, i) => [n[0].toLowerCase(), i]));
+  const adj = Array.from({ length: N }, () => []);
+  links.forEach((l, k) => { adj[l[0]].push([l[1], k]); adj[l[1]].push([l[0], k]); });
+  const deg = adj.map(a => a.length);
+  const gSize = new Array(GN).fill(0);
+  for (let i = 0; i < N; i++) gSize[gp(i)]++;
+  const bySize = [...gSize.keys()].sort((a, b) => gSize[b] - gSize[a]);
+  const CODES = { ECC: 'ECC', Blender: 'BLD', 'Matt Pocock': 'MPK', Remotion: 'RMT', Caveman: 'CVM', Anthropic: 'ANT',
+                  'Tự viết': 'TỰ', Motion: 'MOT', 'Khác': 'KHÁC' };
+  const code = g => CODES[groups[g].name] || groups[g].name.slice(0, 3).toUpperCase();
+  const GRGB = groups.map(g => [1, 3, 5].map(o => parseInt(g.color.slice(o, o + 2), 16)).join(','));
+  const MONO = '17,20,24'; // the ink: neurons, links and names are near-black on white
+  const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
+    encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
+  const fileUri = i => D.repo + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
+  const findSkill = v => {
+    v = v.trim().toLowerCase();
+    if (!v) return -1;
+    const i = byName.get(v);
+    return i !== undefined ? i : nodes.findIndex(n => n[0].toLowerCase().includes(v));
+  };
+  function rng(a) {
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------- state ----------
+  let W = 0, H = 0, DPR = 1, CX0 = 0, CY0 = 0, FL = 1, R = 1, fitD = 1;
+  const stage = { l: 0, r: 0, t: 0, b: 0 };
+  const cam = { yaw: YAW0, pitch: PITCH0, d: 1, tx: 0, ty: 0, tz: 0 }; // orbits the target point (tx, ty, tz) at distance d
+  let fly = null, zoomTo = null, drag = null, pinch = null, wy = 0, wp = 0, spinDir = 1, ptr = null;
+  let sel = -1, hov = -1, focusGroup = -1, colorBy = false, nbr = new Set(), live = !RM;
+  let rFrom = -1, rTo = -1, route = null, routeL = new Set(), routeN = new Set();
+  let dirty = true, ready = false, cardW = 304, cardH = 180;
+  const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d'), card = $('card'), tip = $('tip');
+
+  // ---------- layout: a force layout in 3D; every group is pulled into its own cluster ----------
+  const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
+  function layout() {
+    const rand = rng(7), gi = Int32Array.from(nodes, n => n[1]);
+    const rg = gSize.map(n => 34 * Math.cbrt(Math.max(1, n)));
+    const cx = new Float64Array(GN), cy = new Float64Array(GN), cz = new Float64Array(GN), others = bySize.slice(1), m = others.length;
+    others.forEach((k, j) => { // the biggest group starts in the middle, the others spread around it
+      const yy = m === 1 ? 0 : (1 - 2 * (j + .5) / m) * .8, rr = Math.sqrt(1 - yy * yy), th = j * 2.39996, d = rg[bySize[0]] + rg[k] + 60;
+      cx[k] = Math.cos(th) * rr * d; cy[k] = yy * d; cz[k] = Math.sin(th) * rr * d;
+    });
+    for (let i = 0; i < N; i++) {
+      const g = gi[i], r = rg[g] * Math.cbrt(rand()) * .8, u = rand() * 2 - 1, t = rand() * TAU, s = Math.sqrt(1 - u * u);
+      X[i] = cx[g] + r * s * Math.cos(t); Y[i] = cy[g] + r * u; Z[i] = cz[g] + r * s * Math.sin(t);
+    }
+    const vx = new Float64Array(N), vy = new Float64Array(N), vz = new Float64Array(N);
+    const fx = new Float64Array(N), fy = new Float64Array(N), fz = new Float64Array(N), gc = new Float64Array(GN * 3);
+    const ITER = 300, KR = 900, KS = .08, KX = .008, KC = .05, KG = .008;
+    for (let it = 0; it < ITER; it++) {
+      fx.fill(0); fy.fill(0); fz.fill(0);
+      for (let i = 0; i < N; i++) { // every pair pushes apart, a little harder across groups
+        const xi = X[i], yi = Y[i], zi = Z[i], g = gi[i];
+        let ax = 0, ay = 0, az = 0;
+        for (let j = i + 1; j < N; j++) {
+          let dx = xi - X[j], dy = yi - Y[j], dz = zi - Z[j], d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < 1) { dx = rand() - .5; dy = rand() - .5; dz = rand() - .5; d2 = 1; }
+          const f = (g === gi[j] ? KR : KR * 1.5) / (d2 * Math.sqrt(d2));
+          ax += dx * f; ay += dy * f; az += dz * f; fx[j] -= dx * f; fy[j] -= dy * f; fz[j] -= dz * f;
+        }
+        fx[i] += ax; fy[i] += ay; fz[i] += az;
+      }
+      for (let k = 0; k < L; k++) { // related skills pull together: close inside a group, loosely across groups
+        const a = links[k][0], b = links[k][1], same = gi[a] === gi[b];
+        const dx = X[b] - X[a], dy = Y[b] - Y[a], dz = Z[b] - Z[a], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        const f = (same ? KS : KX) * (d - (same ? 22 + (100 - links[k][2]) * .12 : 70)) / d;
+        fx[a] += dx * f; fy[a] += dy * f; fz[a] += dz * f; fx[b] -= dx * f; fy[b] -= dy * f; fz[b] -= dz * f;
+      }
+      gc.fill(0);
+      for (let i = 0; i < N; i++) { const g = gi[i] * 3; gc[g] += X[i]; gc[g + 1] += Y[i]; gc[g + 2] += Z[i]; }
+      for (let k = 0; k < GN * 3; k++) gc[k] /= Math.max(1, gSize[(k / 3) | 0]);
+      for (let i = 0; i < N; i++) { // each skill is drawn to its group's centre, and each group gently to the middle
+        const g = gi[i] * 3;
+        fx[i] += (gc[g] - X[i]) * KC - gc[g] * KG; fy[i] += (gc[g + 1] - Y[i]) * KC - gc[g + 1] * KG; fz[i] += (gc[g + 2] - Z[i]) * KC - gc[g + 2] * KG;
+      }
+      const cap = 20 * (1 - it / ITER) + .5;
+      let mx = 0, my = 0, mz = 0;
+      for (let i = 0; i < N; i++) {
+        vx[i] = (vx[i] + fx[i]) * .55; vy[i] = (vy[i] + fy[i]) * .55; vz[i] = (vz[i] + fz[i]) * .55;
+        const sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+        if (sp > cap) { const q = cap / sp; vx[i] *= q; vy[i] *= q; vz[i] *= q; }
+        X[i] += vx[i]; Y[i] += vy[i]; Z[i] += vz[i]; mx += X[i]; my += Y[i]; mz += Z[i];
+      }
+      mx /= N; my /= N; mz /= N;
+      for (let i = 0; i < N; i++) { X[i] -= mx; Y[i] -= my; Z[i] -= mz; }
+    }
+  }
+  function layoutKey() {
+    let h = 5381;
+    const s = LAYOUT_V + nodes.map(n => n[0] + ':' + n[1]).join('|') + '#' + links.map(l => l[0] + '-' + l[1] + '-' + l[2]).join(',');
+    for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) + s.charCodeAt(i)) | 0;
+    return 'skill-net3d-layout:' + (h >>> 0).toString(36);
+  }
+  function loadLayout() {
+    try {
+      const v = JSON.parse(localStorage.getItem(layoutKey()) || 'null');
+      if (Array.isArray(v) && v.length === N * 3) {
+        for (let i = 0; i < N; i++) { X[i] = v[3 * i]; Y[i] = v[3 * i + 1]; Z[i] = v[3 * i + 2]; }
+        return true;
+      }
+    } catch (e) { /* no storage: lay out again */ }
+    return false;
+  }
+  function saveLayout() {
+    try {
+      const v = [];
+      for (let i = 0; i < N; i++) v.push(+X[i].toFixed(1), +Y[i].toFixed(1), +Z[i].toFixed(1));
+      localStorage.setItem(layoutKey(), JSON.stringify(v));
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------- geometry built once ----------
+  const GC = new Float64Array(GN * 3), GR = new Float64Array(GN); // group centres, and the radius holding 90% of each group
+  function measure() {
+    const rad = Array.from(X, (x, i) => Math.hypot(x, Y[i], Z[i])).sort((a, b) => a - b);
+    R = Math.max(60, rad[Math.min(N - 1, Math.floor(N * .97))]);
+    fitD = R / Math.sin(FOV / 2) * .95;
+    for (let k = 0; k < GN; k++) {
+      const ids = [];
+      for (let i = 0; i < N; i++) if (gp(i) === k) ids.push(i);
+      if (!ids.length) continue;
+      let x = 0, y = 0, z = 0;
+      for (const i of ids) { x += X[i]; y += Y[i]; z += Z[i]; }
+      x /= ids.length; y /= ids.length; z /= ids.length;
+      GC[k * 3] = x; GC[k * 3 + 1] = y; GC[k * 3 + 2] = z;
+      const ds = ids.map(i => Math.hypot(X[i] - x, Y[i] - y, Z[i] - z)).sort((a, b) => a - b);
+      GR[k] = ds[Math.floor((ds.length - 1) * .9)];
+    }
+  }
+  const QX = new Float64Array(L), QY = new Float64Array(L), QZ = new Float64Array(L), LEN = new Float64Array(L), CROSS = new Uint8Array(L);
+  function buildLinks() { // each axon bows a little to one side; the long ones between clusters bow more
+    const rand = rng(11);
+    for (let k = 0; k < L; k++) {
+      const a = links[k][0], b = links[k][1];
+      const dx = X[b] - X[a], dy = Y[b] - Y[a], dz = Z[b] - Z[a], d = Math.hypot(dx, dy, dz) || 1;
+      CROSS[k] = gp(a) !== gp(b) ? 1 : 0;
+      let ux = rand() - .5, uy = rand() - .5, uz = rand() - .5;
+      const dot = (ux * dx + uy * dy + uz * dz) / (d * d);
+      ux -= dx * dot; uy -= dy * dot; uz -= dz * dot;
+      const bow = d * (CROSS[k] ? .2 : .1) * (.6 + .8 * rand()) / (Math.hypot(ux, uy, uz) || 1);
+      QX[k] = (X[a] + X[b]) / 2 + ux * bow; QY[k] = (Y[a] + Y[b]) / 2 + uy * bow; QZ[k] = (Z[a] + Z[b]) / 2 + uz * bow;
+      LEN[k] = d * (CROSS[k] ? 1.1 : 1.03);
+    }
+  }
+  function linkPt(k, t, o) { // the point at t along link k (a quadratic Bézier in space)
+    const a = links[k][0], b = links[k][1], u = 1 - t, p = u * u, q = 2 * u * t, r = t * t;
+    o[0] = p * X[a] + q * QX[k] + r * X[b]; o[1] = p * Y[a] + q * QY[k] + r * Y[b]; o[2] = p * Z[a] + q * QZ[k] + r * Z[b];
+  }
+  const DM = 900, MX = new Float32Array(DM), MY = new Float32Array(DM), MZ = new Float32Array(DM), MB = new Float32Array(DM);
+  const DA = new Float32Array(N);
+  function buildDust() { // faint motes in the space around the network: they show depth as it turns
+    const rand = rng(23);
+    for (let i = 0; i < DM; i++) {
+      const u = rand() * 2 - 1, t = rand() * TAU, s = Math.sqrt(1 - u * u), r = R * (.3 + 1.6 * Math.cbrt(rand()));
+      MX[i] = r * s * Math.cos(t); MY[i] = r * u * .8; MZ[i] = r * s * Math.sin(t); MB[i] = .25 + .75 * rand();
+    }
+    for (let i = 0; i < N; i++) DA[i] = rand() * TAU;
+  }
+
+  // ---------- sprites ----------
+  function sprite(rgb, size, stops) { // a round spot, [offset, alpha] from the middle out
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
+    for (const [o, a] of stops) gr.addColorStop(o, `rgba(${rgb},${a})`);
+    g.fillStyle = gr; g.fillRect(0, 0, size, size);
+    return c;
+  }
+  const BODY = [[0, .34], [.3, .3], [.44, .1], [.7, .02], [1, 0]]; // a cell body: a soft grey disc round the dark core
+  const DOT = [[0, 1], [.28, .92], [.42, .3], [.66, .05], [1, 0]]; // a pulse: a small dark dot
+  const BLOOM = [[0, .4], [.3, .24], [.62, .06], [1, 0]]; // a neuron that fires: a short grey bloom
+  const SPR_MONO = sprite(MONO, 64, BODY), SPR_PULSE = sprite(MONO, 32, DOT), SPR_FLASH = sprite(MONO, 64, BLOOM);
+  const SPR_COMET = sprite(MONO, 64, DOT), SPR_G = GRGB.map(c => sprite(c, 64, BODY.map(([o, a]) => [o, a * 1.6])));
+  const GCORE = GRGB.map(c => c.split(',').map(v => Math.round(+v * .62)).join(',')); // group colours, darker for the cores
+  const DEND = new Map();
+  function dendrites(rgb, v) { // a few branching dendrites around a soma, drawn once per colour and variant
+    const key = rgb + '/' + v;
+    if (DEND.has(key)) return DEND.get(key);
+    const size = 128, h = size / 2, c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), rand = rng(101 + v * 17);
+    g.lineCap = 'round';
+    const arm = (x, y, ang, len, w, depth) => {
+      for (let s = 0, steps = 6; s < steps; s++) {
+        ang += (rand() - .5) * .5;
+        const nx = x + Math.cos(ang) * len / steps, ny = y + Math.sin(ang) * len / steps, f = 1 - s / steps;
+        g.strokeStyle = `rgba(${rgb},${(.1 + .5 * f).toFixed(3)})`; g.lineWidth = Math.max(.5, w * f);
+        g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+        if (depth < 2 && s > 1 && s < 4 && rand() < .45) arm(nx, ny, ang + (rand() < .5 ? -1 : 1) * (.5 + .5 * rand()), len * .5, w * .6, depth + 1);
+        x = nx; y = ny;
+      }
+    };
+    const arms = 5 + ((rand() * 3) | 0);
+    for (let i = 0; i < arms; i++) arm(h, h, (i + rand() * .6) / arms * TAU, 26 + rand() * 30, 2.4, 0);
+    DEND.set(key, c);
+    return c;
+  }
+
+  // ---------- sizes ----------
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    for (const c of [sky, cv]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+    const wide = W >= 900;
+    stage.l = wide ? 340 : 12; stage.r = wide ? W - 300 : W - 12; stage.t = wide ? 70 : 112; stage.b = wide ? H - 60 : H - 150;
+    CX0 = (stage.l + stage.r) / 2; CY0 = (stage.t + stage.b) / 2;
+    FL = Math.max(80, Math.min(stage.r - stage.l, stage.b - stage.t) / 2) / Math.tan(FOV / 2);
+    paintSky(); measureCard(); dirty = true;
+  }
+  function paintSky() {
+    const g = sky.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    const v = g.createRadialGradient(CX0, CY0, Math.min(W, H) * .25, CX0, CY0, Math.max(W, H) * .75);
+    v.addColorStop(0, 'rgba(17,20,24,0)'); v.addColorStop(1, 'rgba(17,20,24,.045)'); // the corners a touch grey
+    g.fillStyle = v; g.fillRect(0, 0, W, H);
+  }
+  function measureCard() { if (!card.hidden) { cardW = card.offsetWidth; cardH = card.offsetHeight; } }
+
+  // ---------- projection ----------
+  const PX = new Float32Array(N), PY = new Float32Array(N), PS = new Float32Array(N), PF = new Float32Array(N), SZ = new Float32Array(N);
+  const PV = new Float32Array(N); // 0 right at the camera, 1 from a little way in front of it
+  const P4 = new Float64Array(4), Q3 = new Float64Array(3);
+  let c1 = 1, s1 = 0, c2 = 1, s2 = 0, fogSpan = 1;
+  function setView() {
+    c1 = Math.cos(cam.yaw); s1 = Math.sin(cam.yaw); c2 = Math.cos(cam.pitch); s2 = Math.sin(cam.pitch);
+    fogSpan = clamp(cam.d * .5, R * .25, R * 1.05);
+  }
+  const nearFade = dep => { // flown in close, neurons that pass by the camera melt away instead of filling the view
+    const t = clamp((dep - NEAR) / (cam.d * .45), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  function proj(x, y, z, o) { // a point in space to the screen: o = [x, y, px per unit, fog]; false behind the camera
+    x -= cam.tx; y -= cam.ty; z -= cam.tz;
+    const x1 = c1 * x + s1 * z, z1 = c1 * z - s1 * x, y2 = c2 * y - s2 * z1, dep = cam.d - (c2 * z1 + s2 * y);
+    if (dep < NEAR) return false;
+    const s = FL / dep;
+    o[0] = CX0 + x1 * s; o[1] = CY0 - y2 * s; o[2] = s;
+    o[3] = .12 + .88 * clamp((1 - (dep - cam.d) / fogSpan) / 1.9, 0, 1); // far things fade into the white
+    return true;
+  }
+  function viewToWorld(x1, y2, z2, o) { // a direction on screen (right, up, towards you) as a direction in space
+    const y = c2 * y2 + s2 * z2, z1 = c2 * z2 - s2 * y2;
+    o[0] = c1 * x1 - s1 * z1; o[1] = y; o[2] = s1 * x1 + c1 * z1;
+  }
+
+  // ---------- drawing ----------
+  const focusOn = () => sel >= 0 || focusGroup >= 0;
+  const isOn = i => !focusOn() || i === sel || nbr.has(i) || routeN.has(i) || (focusGroup >= 0 && gp(i) === focusGroup);
+  function draw(now) {
+    setView();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    for (let i = 0; i < N; i++) {
+      if (proj(X[i], Y[i], Z[i], P4)) { PX[i] = P4[0]; PY[i] = P4[1]; PS[i] = P4[2]; PF[i] = P4[3]; PV[i] = nearFade(FL / P4[2]); }
+      else PS[i] = 0;
+    }
+    drawHalo();
+    drawDust(now);
+    drawLinks(now);
+    drawPulses();
+    drawSomas();
+    drawComet();
+    drawRings(now);
+    drawLabels();
+    if (ptr && !drag && !pinch) hover(ptr[0], ptr[1]); // the network turns under a still pointer
+    placeCard(); placeTip();
+  }
+  function drawHalo() { // a faint shade around the middle of the network
+    if (!proj(0, 0, 0, P4)) return;
+    const r = R * P4[2] * 1.25, g = ctx.createRadialGradient(P4[0], P4[1], 0, P4[0], P4[1], r);
+    g.addColorStop(0, 'rgba(17,20,24,.03)'); g.addColorStop(.6, 'rgba(17,20,24,.012)'); g.addColorStop(1, 'rgba(17,20,24,0)');
+    ctx.fillStyle = g; ctx.fillRect(P4[0] - r, P4[1] - r, 2 * r, 2 * r);
+  }
+  const sparks = [];
+  function drawDust(now) {
+    const band = [new Path2D(), new Path2D(), new Path2D()];
+    for (let i = 0; i < DM; i++) {
+      if (!proj(MX[i], MY[i], MZ[i], P4)) continue;
+      const x = P4[0], y = P4[1];
+      if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
+      const s = clamp(P4[2] * 1.6, .7, 2.6);
+      band[Math.min(2, (P4[3] * MB[i] * 3) | 0)].rect(x - s / 2, y - s / 2, s, s);
+    }
+    ['rgba(17,20,24,.06)', 'rgba(17,20,24,.12)', 'rgba(17,20,24,.22)'].forEach((c, q) => { ctx.fillStyle = c; ctx.fill(band[q]); });
+    if (!live) return;
+    while (sparks.length < 24) sparks.push({ i: (Math.random() * DM) | 0, t0: now + Math.random() * 1600, d: 500 + Math.random() * 900 });
+    for (let q = sparks.length - 1; q >= 0; q--) { // motes flicker now and then
+      const sp = sparks[q], u = (now - sp.t0) / sp.d;
+      if (u >= 1) { sparks.splice(q, 1); continue; }
+      if (u < 0 || !proj(MX[sp.i], MY[sp.i], MZ[sp.i], P4)) continue;
+      const s = clamp(P4[2] * 9, 4, 12);
+      ctx.globalAlpha = Math.sin(Math.PI * u) * .4 * P4[3];
+      ctx.drawImage(SPR_PULSE, P4[0] - s / 2, P4[1] - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const BANDS = 4;
+  function drawLinks(now) {
+    const focus = focusOn(), nc = colorBy ? GN : 1, base = [], cross = [];
+    for (let b = 0; b < BANDS; b++) { base.push(Array.from({ length: nc }, () => new Path2D())); cross.push(new Path2D()); }
+    const dim = new Path2D(), hot = new Path2D(), rt = new Path2D();
+    for (let k = 0; k < L; k++) {
+      const a = links[k][0], b = links[k][1];
+      if (!PS[a] || !PS[b] || !proj(QX[k], QY[k], QZ[k], P4)) continue;
+      const x0 = PX[a], y0 = PY[a], x1 = PX[b], y1 = PY[b], qx = P4[0], qy = P4[1];
+      if (Math.max(x0, x1, qx) < 0 || Math.min(x0, x1, qx) > W || Math.max(y0, y1, qy) < 0 || Math.min(y0, y1, qy) > H) continue;
+      let p;
+      if (routeL.has(k)) p = rt;
+      else if (sel >= 0 && (a === sel || b === sel)) p = hot;
+      else if (PV[a] < .4 || PV[b] < .4) continue; // brushing past the camera
+      else if (focus && !(isOn(a) && isOn(b))) p = dim;
+      else {
+        const f = Math.min(BANDS - 1, (((PF[a] + PF[b]) / 2) * BANDS) | 0);
+        p = CROSS[k] ? cross[f] : base[f][colorBy ? gp(a) : 0];
+      }
+      p.moveTo(x0, y0); p.quadraticCurveTo(qx, qy, x1, y1);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(17,20,24,.05)'; ctx.stroke(dim);
+    for (let f = 0; f < BANDS; f++) { // far links thin and faint, near ones darker
+      const t = (f + .5) / BANDS, al = (.06 + .44 * t * t) * (focus ? .85 : 1);
+      ctx.lineWidth = .55 + .75 * t;
+      for (let g = 0; g < nc; g++) { ctx.strokeStyle = `rgba(${colorBy ? GRGB[g] : MONO},${al.toFixed(3)})`; ctx.stroke(base[f][g]); }
+      ctx.strokeStyle = `rgba(${colorBy ? '120,126,136' : '70,76,86'},${(al * .8).toFixed(3)})`; ctx.stroke(cross[f]);
+    }
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(17,20,24,.07)'; ctx.stroke(hot);
+    ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(17,20,24,.8)'; ctx.stroke(hot);
+    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(17,20,24,.08)'; ctx.stroke(rt);
+    ctx.lineWidth = 1.8; ctx.strokeStyle = 'rgba(17,20,24,.9)'; ctx.stroke(rt);
+    if (route && live && !RM) { // gaps marching along the route
+      ctx.setLineDash([5, 11]); ctx.lineDashOffset = -now * .035;
+      ctx.lineWidth = 2.4; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.stroke(rt);
+      ctx.setLineDash([]);
+    }
+  }
+  function drawPulses() { // action potentials running along the axons, each with a short tail
+    const focus = focusOn();
+    for (const p of pulses) {
+      const on = !focus || (isOn(links[p.k][0]) && isOn(links[p.k][1])), gap = Math.min(.08, 6 / LEN[p.k]);
+      const edge = Math.min(1, p.t * 8, (1 - p.t) * 8 + .25);
+      for (let tail = 0; tail < 3; tail++) {
+        const t = p.t - tail * gap;
+        if (t < 0) break;
+        linkPt(p.k, p.rev ? 1 - t : t, Q3);
+        if (!proj(Q3[0], Q3[1], Q3[2], P4)) break;
+        const x = P4[0], y = P4[1];
+        if (x < -10 || x > W + 10 || y < -10 || y > H + 10) break;
+        const s = clamp((14 - tail * 3.8) * P4[2], 2.5, 28);
+        ctx.globalAlpha = (on ? .95 : .2) * (1 - tail * .34) * edge * (.3 + .7 * P4[3]) * nearFade(FL / P4[2]);
+        ctx.drawImage(SPR_PULSE, x - s / 2, y - s / 2, s, s);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawSomas() {
+    const focus = focusOn(), nc = colorBy ? GN : 1, core = Array.from({ length: nc * 3 }, () => new Path2D());
+    const dimCore = new Path2D(), lit = [], close = [];
+    for (let i = 0; i < N; i++) {
+      SZ[i] = 0;
+      const sc = PS[i];
+      if (!sc) continue;
+      const x = PX[i], y = PY[i];
+      if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
+      const on = isOn(i), f = flash[i], fog = PF[i], v = PV[i], sq = Math.sqrt(deg[i]);
+      if (v < .02) continue;
+      const s = clamp((10 + sq * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1) * (1 + .7 * f);
+      SZ[i] = s;
+      ctx.globalAlpha = (on ? Math.min(1, .2 + .7 * fog + .2 * f) : .1 * fog + .35 * f) * v;
+      ctx.drawImage(colorBy ? SPR_G[gp(i)] : SPR_MONO, x - s / 2, y - s / 2, s, s);
+      if (f > .04) lit.push(i);
+      if (v < .5) continue; // melting away: a soft glow, no bright core
+      const r = clamp((1.1 + sq * .35) * sc, .6, 9) * (1 + .4 * f);
+      const p = on ? core[(colorBy ? gp(i) : 0) * 3 + Math.min(2, (fog * 3) | 0)] : dimCore;
+      p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+      if (on && s > 24) close.push(i);
+    }
+    for (const i of close) { // near neurons show their dendrites
+      const s = SZ[i], a = PF[i] * PV[i] * clamp((s - 24) / 26, 0, 1) * .8;
+      if (a < .02) continue;
+      const spr = dendrites(colorBy ? GRGB[gp(i)] : MONO, i & 3), h = s * 1.35;
+      const c = Math.cos(DA[i]) * DPR, n = Math.sin(DA[i]) * DPR;
+      ctx.globalAlpha = a; ctx.setTransform(c, n, -n, c, PX[i] * DPR, PY[i] * DPR);
+      ctx.drawImage(spr, -h, -h, 2 * h, 2 * h);
+    }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
+    for (let k = 0; k < nc; k++) for (let f = 0; f < 3; f++) {
+      ctx.fillStyle = `rgba(${colorBy ? GCORE[k] : MONO},${[.4, .72, 1][f]})`; ctx.fill(core[k * 3 + f]);
+    }
+    ctx.fillStyle = 'rgba(17,20,24,.16)'; ctx.fill(dimCore);
+    for (const i of lit) { // a neuron that just fired flares up
+      const f = flash[i], s = clamp((14 + Math.sqrt(deg[i]) * 4.5) * PS[i], 6, 80) * f;
+      ctx.globalAlpha = f * (isOn(i) ? 1 : .45) * (.4 + .6 * PF[i]) * PV[i];
+      ctx.drawImage(SPR_FLASH, PX[i] - s, PY[i] - s, 2 * s, 2 * s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawComet() { // the signal walking the route, one synapse at a time
+    if (!route || !route.links.length || !live || RM || rAnim.rest > 0) return;
+    const k = route.links[rAnim.h], fwd = links[k][0] === route.nodes[rAnim.h];
+    linkPt(k, fwd ? rAnim.t : 1 - rAnim.t, Q3);
+    if (!proj(Q3[0], Q3[1], Q3[2], P4)) return;
+    const s = clamp(42 * P4[2], 20, 52);
+    ctx.drawImage(SPR_COMET, P4[0] - s / 2, P4[1] - s / 2, s, s);
+  }
+  function drawRings(now) {
+    const rad = i => clamp((5 + Math.sqrt(deg[i]) * 1.3) * PS[i], 5, 28);
+    const ring = (i, r, a) => {
+      if (i < 0 || !PS[i] || PV[i] < .3) return;
+      ctx.strokeStyle = `rgba(17,20,24,${a})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.stroke();
+    };
+    if (route) { if (rFrom >= 0) ring(rFrom, rad(rFrom) + 2, .8); if (rTo >= 0) ring(rTo, rad(rTo) + 2, .8); }
+    if (sel >= 0 && PS[sel]) {
+      ring(sel, rad(sel) + 4, .95);
+      if (!RM) {
+        const ph = (now % 1700) / 1700;
+        ctx.strokeStyle = `rgba(17,20,24,${(.5 * (1 - ph)).toFixed(3)})`; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(PX[sel], PY[sel], rad(sel) + 4 + ph * 20, 0, TAU); ctx.stroke();
+      }
+    }
+  }
+  const LW = new Float32Array(N); // label widths at 10.5px, measured once
+  function drawLabels() {
+    const hasLS = 'letterSpacing' in ctx, zoom = cam.d / fitD, fade = clamp((zoom - .2) / .45, .3, 1);
+    const hits = (b, list) => list.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(255,255,255,.95)'; ctx.shadowBlur = 8; // a white halo keeps names clear of the lines
+    // names on the route and around the selected neuron are measured first, so a group name under them can step back
+    const named = new Set(routeN), tags = [], boxes = [], grpBoxes = [];
+    if (sel >= 0) nbr.forEach(j => named.add(j));
+    for (const i of named) {
+      if (i === sel || !PS[i] || PV[i] < .3 || PX[i] < -50 || PX[i] > W + 50 || PY[i] < -20 || PY[i] > H + 20) continue;
+      const end = i === rFrom || i === rTo, font = `${end ? 600 : 500} ${end ? 12 : 11}px ${FONT}`;
+      ctx.font = font;
+      tags.push({ i, x: PX[i] + 9, y: PY[i], w: ctx.measureText(nm(i)).width, font, end });
+    }
+    tags.sort((p, q) => (q.end - p.end) || p.y - q.y); // the two ends first, then top to bottom
+    for (const t of tags) { // a name that would sit on another one moves down below it
+      for (let n = 0; n < 4; n++) {
+        const o = boxes.find(o => t.x - 2 < o[2] && t.x + t.w + 2 > o[0] && t.y - 8 < o[3] && t.y + 8 > o[1]);
+        if (!o) break;
+        t.y = o[3] + 9;
+      }
+      boxes.push([t.x - 2, t.y - 8, t.x + t.w + 2, t.y + 8]);
+    }
+    for (let k = 0; k < GN; k++) { // group names, just above their cluster: identity never rests on colour alone
+      if (!gSize[k] || !proj(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], P4)) continue;
+      const lx = P4[0], ly = P4[1] - GR[k] * P4[2] * .9 - 18;
+      if (lx < -220 || lx > W + 220 || ly < -40 || ly > H + 40) continue;
+      const t1 = groups[k].name.toUpperCase(), t2 = `${fmt(gSize[k])} skill`;
+      if (hasLS) ctx.letterSpacing = '1.6px';
+      ctx.font = `600 10.5px ${FONT}`;
+      const w1 = ctx.measureText(t1).width;
+      if (hasLS) ctx.letterSpacing = '0px';
+      ctx.font = `500 10px ${FONT}`;
+      const w = Math.max(w1, ctx.measureText(t2).width), box = [lx - w / 2 - 3, ly - 15, lx + w / 2 + 3, ly + 14];
+      let a = fade * (.55 + .45 * P4[3]);
+      if (focusGroup >= 0 && focusGroup !== k) a *= .3;
+      if (sel >= 0) a *= .45;
+      if (hits(box, boxes)) a *= .35;
+      if (a > .3) grpBoxes.push(box); // a faint group name does not keep neuron names away
+      const rx = w / 2 + 22, ry = 24, pad = ctx.createRadialGradient(0, 0, 0, 0, 0, ry); // a soft white pad behind the name
+      pad.addColorStop(0, `rgba(255,255,255,${(.8 * a).toFixed(3)})`); pad.addColorStop(.6, `rgba(255,255,255,${(.55 * a).toFixed(3)})`);
+      pad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save(); ctx.shadowBlur = 0; ctx.translate(lx, ly); ctx.scale(rx / ry, 1);
+      ctx.fillStyle = pad; ctx.beginPath(); ctx.arc(0, 0, ry, 0, TAU); ctx.fill(); ctx.restore();
+      ctx.textAlign = 'center';
+      if (hasLS) ctx.letterSpacing = '1.6px';
+      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = `rgba(17,20,24,${(.92 * a).toFixed(3)})`;
+      ctx.fillText(t1, lx, ly - 7);
+      if (hasLS) ctx.letterSpacing = '0px';
+      ctx.font = `500 10px ${FONT}`; ctx.fillStyle = `rgba(90,98,110,${(.92 * a).toFixed(3)})`;
+      ctx.fillText(t2, lx, ly + 7);
+    }
+    ctx.textAlign = 'left';
+    for (const t of tags) {
+      ctx.font = t.font; ctx.fillStyle = t.end ? 'rgba(17,20,24,.96)' : 'rgba(46,52,60,.9)';
+      ctx.fillText(nm(t.i), t.x, t.y);
+    }
+    if (zoom < .62) { // flown in: name the nearest busy neurons that have room
+      const cand = [];
+      for (let i = 0; i < N; i++) {
+        if (PS[i] && PF[i] > .4 && PV[i] > .6 && !named.has(i) && i !== sel && isOn(i) && PX[i] > 0 && PX[i] < W - 40 && PY[i] > 10 && PY[i] < H - 10) cand.push(i);
+      }
+      cand.sort((a, b) => PS[b] * (3 + Math.sqrt(deg[b])) - PS[a] * (3 + Math.sqrt(deg[a])));
+      ctx.font = `500 10.5px ${FONT}`; ctx.shadowBlur = 4;
+      const taken = boxes.concat(grpBoxes);
+      let n = 0;
+      for (const i of cand) {
+        if (n >= 110) break;
+        const x = PX[i] + 8, y = PY[i], b = [x - 2, y - 7, x + LW[i] + 2, y + 7];
+        if (hits(b, taken)) continue;
+        taken.push(b); ctx.fillStyle = `rgba(60,66,76,${(.82 * PF[i] * PV[i]).toFixed(3)})`; ctx.fillText(nm(i), x, y); n++;
+      }
+    }
+    ctx.shadowBlur = 0;
+  }
+  function placeCard() {
+    if (sel < 0 || card.hidden) return;
+    const x0 = PX[sel], y0 = PY[sel], vis = PS[sel] > 0 && x0 > -10 && x0 < W + 10 && y0 > -10 && y0 < H + 10;
+    card.style.opacity = vis ? '1' : '0'; card.style.pointerEvents = vis ? '' : 'none';
+    let x = x0 + 26, y = y0 - cardH - 22;
+    if (x + cardW > W - 16) x = x0 - cardW - 26;
+    if (y < 72) y = y0 + 26;
+    x = clamp(x, 16, Math.max(16, W - cardW - 16)); y = clamp(y, 72, Math.max(72, H - cardH - 16));
+    card.style.transform = `translate(${x | 0}px, ${y | 0}px)`;
+  }
+  function placeTip() {
+    if (hov < 0 || tip.hidden) return;
+    if (drag || !PS[hov]) { hideTip(); return; }
+    tip.style.transform = `translate(${PX[hov] | 0}px, ${PY[hov] | 0}px) translate(-50%, calc(-100% - 12px))`;
+  }
+  function hideTip() { tip.hidden = true; hov = -1; cv.classList.remove('hot'); }
+
+  // ---------- neural activity ----------
+  const pot = new Float32Array(N), flash = new Float32Array(N), lastFire = new Float64Array(N).fill(-1e9);
+  const pulses = [], rAnim = { h: 0, t: 0, rest: 0 };
+  function fire(i, now, w = 1, p = .65) { // the neuron spikes and sends a pulse down some of its axons
+    if (now - lastFire[i] < 1400) return;
+    lastFire[i] = now; flash[i] = 1; pot[i] = 0;
+    for (const [j, k] of adj[i]) {
+      if (pulses.length > 260 || Math.random() > p) continue;
+      pulses.push({ k, to: j, rev: links[k][0] !== i, t: 0, v: (90 + LEN[k] * .5) / LEN[k], w });
+    }
+  }
+  function stepSim(dt, now) {
+    let busy = false;
+    const kp = Math.exp(-dt / .9), kf = Math.exp(-dt * 3.2);
+    for (let i = 0; i < N; i++) {
+      pot[i] *= kp;
+      if (flash[i] > .005) { flash[i] *= kf; busy = true; } else flash[i] = 0;
+    }
+    if (!live) return busy;
+    if (Math.random() < 3 * dt) fire((Math.random() * N) | 0, now); // spontaneous firing, about three a second
+    for (let q = pulses.length - 1; q >= 0; q--) {
+      const p = pulses[q];
+      p.t += p.v * dt;
+      if (p.t < 1) continue;
+      pulses.splice(q, 1);
+      pot[p.to] += p.w * (.45 + .35 * Math.random()); // two pulses close together usually make it fire
+      if (pot[p.to] >= 1) fire(p.to, now, .9, .55);
+    }
+    if (route && route.links.length) { // the route's own signal, hop by hop
+      if (rAnim.rest > 0) {
+        rAnim.rest -= dt;
+        if (rAnim.rest <= 0) { rAnim.h = 0; rAnim.t = 0; flash[route.nodes[0]] = 1; }
+      } else {
+        rAnim.t += dt * 260 / LEN[route.links[rAnim.h]];
+        if (rAnim.t >= 1) {
+          rAnim.h++; rAnim.t = 0; flash[route.nodes[rAnim.h]] = 1;
+          if (rAnim.h >= route.links.length) { rAnim.h = route.links.length - 1; rAnim.rest = 1.4; }
+        }
+      }
+    }
+    return true;
+  }
+  function stimulate(i) { // a click makes the neuron fire hard enough to wake its neighbours
+    if (live) { lastFire[i] = -1e9; fire(i, performance.now(), 2.4, 1); } else flash[i] = 1;
+  }
+
+  // ---------- camera ----------
+  const minD = () => fitD * .1, maxD = () => fitD * 2.4;
+  const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  function flyTo(x, y, z, d, pitch) { // the turn goes on during the flight; only the given pitch is steered
+    const a = { ...cam }, b = { tx: x, ty: y, tz: z, d: clamp(d, minD(), maxD()), pitch: pitch === undefined ? null : pitch };
+    const travel = Math.hypot(x - a.tx, y - a.ty, z - a.tz) / (a.d * Math.tan(FOV / 2)), zr = Math.abs(Math.log(b.d / a.d));
+    const out = b.d > a.d * 1.15; // pulling back: the zoom goes first, then the slide
+    fly = {
+      a, b, t: 0, node: -1, out,
+      prev: RM ? null : fly, // cutting in on a flight: it runs on underneath, so the camera keeps its speed instead of stopping dead
+      dur: RM ? 1e-3 : clamp(.75 + .3 * Math.hypot(travel, zr * .8), .75, 1.6), // a longer way takes a little longer
+      lead: clamp(travel * .25, 0, .25), // how far the first of the two runs ahead of the other
+      hop: out ? 0 : clamp((travel - .8) * .35, 0, .8), // a long way across pulls back a little in the middle
+    };
+    zoomTo = null;
+  }
+  function flyAt(f) { // where flight f has the camera at its time f.t; pitch is null when the flight leaves it alone
+    let a = f.a, ap = f.b.pitch !== null ? f.a.pitch : null;
+    if (f.prev) { // set off from where the earlier flight is now, not from where it was cut
+      const p = flyAt(f.prev);
+      a = p; if (p.pitch !== null) ap = p.pitch;
+      if (f.prev.t >= 1) { f.a = { tx: p.tx, ty: p.ty, tz: p.tz, d: p.d, pitch: p.pitch !== null ? p.pitch : f.a.pitch }; f.prev = null; }
+    }
+    const t = f.t, b = f.b, o = f.lead, e = ease(t);
+    // flying in, the slide runs ahead so the neuron comes to the middle before the zoom; flying out, the zoom goes first
+    const early = ease(Math.min(1, t / (1 - o))), late = ease(Math.max(0, (t - o) / (1 - o)));
+    const eT = f.out ? late : early, eZ = f.out ? early : late;
+    return {
+      tx: a.tx + (b.tx - a.tx) * eT, ty: a.ty + (b.ty - a.ty) * eT, tz: a.tz + (b.tz - a.tz) * eT,
+      d: a.d * Math.pow(b.d / a.d, eZ) * (1 + f.hop * Math.sin(Math.PI * e)),
+      pitch: b.pitch !== null ? ap + (b.pitch - ap) * e : ap,
+    };
+  }
+  const freePitch = () => { for (let f = fly; f; f = f.prev) f.b.pitch = null; }; // the hand tilts: no flight steers the pitch any more
+  function flyToBall(x, y, z, r, lo, hi) { // frame a ball of radius r around (x, y, z)
+    flyTo(x, y, z, clamp((r + 20) / Math.sin(FOV / 2) * 1.15, fitD * lo, fitD * hi));
+  }
+  function flyToNeuron(i) { // close in on a neuron so it and its nearer neighbours fill the view; false if already on the way
+    if (fly && fly.node === i) return false;
+    const ds = adj[i].map(([j]) => Math.hypot(X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i])).sort((p, q) => p - q);
+    const r = ds.length ? ds[Math.min(ds.length - 1, Math.floor(ds.length * .6))] : 40;
+    flyTo(X[i], Y[i], Z[i], Math.min(cam.d, clamp((r + 30) / Math.sin(FOV / 2), fitD * .14, fitD * .3)));
+    fly.node = i;
+    return true;
+  }
+  function flyToRoute() {
+    if (!route) return;
+    let x = 0, y = 0, z = 0, r = 0;
+    for (const i of route.nodes) { x += X[i]; y += Y[i]; z += Z[i]; }
+    x /= route.nodes.length; y /= route.nodes.length; z /= route.nodes.length;
+    for (const i of route.nodes) r = Math.max(r, Math.hypot(X[i] - x, Y[i] - y, Z[i] - z));
+    flyToBall(x, y, z, r, .3, 1);
+  }
+  const V3 = new Float64Array(3);
+  function panBy(dx, dy) { // drag the target with the pointer, in the plane through it
+    const s = FL / cam.d;
+    viewToWorld(-dx / s, dy / s, 0, V3);
+    cam.tx += V3[0]; cam.ty += V3[1]; cam.tz += V3[2];
+  }
+  function zoomAt(mx, my, f) { // move closer (f > 1) or away, and slide a little towards the point under the pointer
+    const d0 = zoomTo ? zoomTo.d : cam.d, d1 = clamp(d0 / f, minD(), maxD()), k = Math.max(0, 1 - d1 / d0);
+    const base = zoomTo || { x: cam.tx, y: cam.ty, z: cam.tz };
+    setView(); viewToWorld((mx - CX0) / (FL / cam.d) * k, -(my - CY0) / (FL / cam.d) * k, 0, V3);
+    zoomTo = { d: d1, x: base.x + V3[0], y: base.y + V3[1], z: base.z + V3[2] };
+    fly = null; touched();
+  }
+  const zoomCenter = f => zoomAt(CX0, CY0, f);
+  const handOn = () => (drag && drag.moved) || pinch; // the pointer is turning, sliding or pinching the network
+  function stepCam(dt) {
+    let moving = false;
+    if (fly) {
+      for (let f = fly; f; f = f.prev) f.t = Math.min(1, f.t + dt / f.dur);
+      const s = flyAt(fly);
+      cam.tx = s.tx; cam.ty = s.ty; cam.tz = s.tz; cam.d = s.d;
+      if (s.pitch !== null) cam.pitch = s.pitch;
+      if (fly.t >= 1) fly = null;
+      moving = true;
+    } else if (zoomTo) {
+      const k = 1 - Math.exp(-dt * 12), r = zoomTo.d / cam.d;
+      if (Math.abs(Math.log(r)) < .002) { cam.d = zoomTo.d; cam.tx = zoomTo.x; cam.ty = zoomTo.y; cam.tz = zoomTo.z; zoomTo = null; }
+      else {
+        cam.d *= Math.pow(r, k);
+        cam.tx += (zoomTo.x - cam.tx) * k; cam.ty += (zoomTo.y - cam.ty) * k; cam.tz += (zoomTo.z - cam.tz) * k;
+      }
+      moving = true;
+    }
+    if (!handOn()) { // the network keeps turning slowly, even with a neuron picked: a flick glides, then eases back into the turn
+      const target = live && !RM ? SPIN * spinDir : 0, k = Math.pow(.04, dt);
+      wy = target + (wy - target) * k; wp *= k;
+      if (!target && Math.abs(wy) + Math.abs(wp) < .002) wy = wp = 0;
+      if (wy || wp) { cam.yaw += wy * dt; cam.pitch = clamp(cam.pitch + wp * dt, -PMAX, PMAX); moving = true; }
+    }
+    return moving;
+  }
+  let last = 0;
+  function frame(now) {
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    const moving = stepCam(dt), busy = stepSim(dt, now);
+    if (moving || busy || dirty || (sel >= 0 && !RM)) { draw(now); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- picking & pointer ----------
+  function pick(mx, my) { // nearest neuron under the pointer; when two overlap, the one in front
+    let best = -1, bs = Infinity;
+    for (let i = 0; i < N; i++) {
+      if (!PS[i] || PV[i] < .3) continue;
+      const r = Math.max(10, SZ[i] * .42), dx = PX[i] - mx, dy = PY[i] - my, d2 = dx * dx + dy * dy;
+      if (d2 > r * r) continue;
+      const score = d2 / (r * r) - PF[i] * .5;
+      if (score < bs) { bs = score; best = i; }
+    }
+    return best;
+  }
+  function touched() { dirty = true; $('hint').style.opacity = '0'; }
+  function hover(mx, my) { // the name of the neuron under the pointer, and the hand cursor
+    const i = pick(mx, my);
+    cv.classList.toggle('hot', i >= 0);
+    if (i < 0 || i === sel) { if (hov >= 0) hideTip(); return; }
+    if (i !== hov) {
+      hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = groups[gp(i)].name;
+      tip.hidden = false; dirty = true;
+    }
+  }
+  const ptrs = new Map();
+  let tap = { t: -1e9, x: 0, y: 0 };
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (!ready) return;
+    cv.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) { // two fingers: pinch to zoom, move together to slide
+      const [p, q] = [...ptrs.values()];
+      pinch = { d: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, cd: cam.d, mx: (p[0] + q[0]) / 2, my: (p[1] + q[1]) / 2 };
+      drag = null; cv.classList.remove('drag');
+      fly = null; zoomTo = null; wy = wp = 0;
+      return;
+    }
+    // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: e.button === 2 || e.shiftKey };
+    touched();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!ready) return;
+    if (e.pointerType !== 'touch') ptr = [e.clientX, e.clientY];
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch) {
+      if (ptrs.size < 2) return;
+      const [p, q] = [...ptrs.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      cam.d = clamp(pinch.cd * pinch.d / d, minD(), maxD());
+      setView(); panBy(mx - pinch.mx, my - pinch.my); pinch.mx = mx; pinch.my = my;
+      touched();
+      return;
+    }
+    if (!drag) { hover(e.clientX, e.clientY); return; }
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { // the hand takes over
+      drag.moved = true; cv.classList.add('drag'); hideTip();
+      if (drag.pan) { fly = null; zoomTo = null; } else freePitch(); // a flight keeps closing in while you turn
+      wy = wp = 0;
+    }
+    if (!drag.moved) return;
+    const now = performance.now(), dtm = Math.max(8, now - drag.t) / 1000;
+    if (drag.pan) { setView(); panBy(dx, dy); }
+    else {
+      cam.yaw += dx * ROT; cam.pitch = clamp(cam.pitch + dy * ROT, -PMAX, PMAX);
+      wy = dx * ROT / dtm; wp = dy * ROT / dtm;
+    }
+    drag.t = now; drag.lx = e.clientX; drag.ly = e.clientY;
+    touched();
+  });
+  const endPtr = e => {
+    ptrs.delete(e.pointerId);
+    if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return; }
+    if (!drag) return;
+    const d = drag; drag = null; cv.classList.remove('drag');
+    if (!d.moved) {
+      if (d.pan) return;
+      const now = performance.now(), again = now - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14;
+      tap = { t: now, x: e.clientX, y: e.clientY };
+      if (again) return; // the second click of a double-click: the first one is already flying there
+      const i = pick(e.clientX, e.clientY);
+      if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
+      else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
+    } else if (d.pan || performance.now() - d.t > 90) wy = wp = 0; // let go after a pause: no glide
+    else if (Math.abs(wy) > 1.2) spinDir = Math.sign(wy); // a flick also sets which way it keeps turning
+    touched();
+  };
+  cv.addEventListener('pointerup', endPtr);
+  cv.addEventListener('pointercancel', endPtr);
+  cv.addEventListener('pointerleave', () => { ptr = null; if (!drag) hideTip(); });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    zoomAt(e.clientX, e.clientY, Math.exp(-dy * .0015));
+  }, { passive: false });
+
+  // ---------- panels ----------
+  function select(i, go) {
+    sel = i; nbr = new Set(i >= 0 ? adj[i].map(a => a[0]) : []); dirty = true;
+    hideTip();
+    if (i < 0) { card.hidden = true; return; }
+    const g = gp(i), d = nodes[i][2] || '';
+    $('cName').textContent = nm(i);
+    $('cGroup').textContent = groups[g].name;
+    $('cMeta').textContent = `${deg[i]} khớp nối · nguồn ${groups[g].source}`;
+    $('cDesc').textContent = d || 'SKILL.md không có mô tả.';
+    $('cDesc').classList.remove('open');
+    $('cMore').textContent = 'Xem thêm'; $('cMore').hidden = d.length < 170;
+    $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
+    card.hidden = false; measureCard();
+    if (go && flyToNeuron(i)) stimulate(i);
+  }
+  function setFocusGroup(k, go = true) {
+    focusGroup = k; dirty = true;
+    document.querySelectorAll('.lg').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.g === k)));
+    if (k >= 0) {
+      select(-1);
+      if (go) flyToBall(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], GR[k], .22, 1);
+    }
+  }
+  function shortest(a, b) { // fewest steps; among equals, the most similar pairs
+    const dist2 = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), via = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+    dist2[a] = 0;
+    for (;;) {
+      let u = -1, best = Infinity;
+      for (let i = 0; i < N; i++) if (!done[i] && dist2[i] < best) { best = dist2[i]; u = i; }
+      if (u < 0 || u === b) break;
+      done[u] = 1;
+      for (const [v, k] of adj[u]) {
+        const c = best + 1 + (100 - links[k][2]) * 1e-5;
+        if (c < dist2[v]) { dist2[v] = c; prev[v] = u; via[v] = k; }
+      }
+    }
+    if (!isFinite(dist2[b])) return null;
+    const ns = [b], ls = [];
+    for (let v = b; v !== a; v = prev[v]) { ls.push(via[v]); ns.push(prev[v]); }
+    return { nodes: ns.reverse(), links: ls.reverse() };
+  }
+  function setRoute(a, b) {
+    rFrom = a; rTo = b;
+    route = a >= 0 && b >= 0 ? shortest(a, b) : null;
+    routeL = new Set(route ? route.links : []); routeN = new Set(route ? route.nodes : []);
+    rAnim.h = 0; rAnim.t = 0; rAnim.rest = .6;
+    $('from').value = a >= 0 ? nm(a) : ''; $('to').value = b >= 0 ? nm(b) : '';
+    $('fromCode').textContent = a >= 0 ? code(gp(a)) : '---'; $('toCode').textContent = b >= 0 ? code(gp(b)) : '---';
+    renderReadout(); renderTrace(); dirty = true;
+  }
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function renderReadout() {
+    const svg = $('spark');
+    svg.replaceChildren();
+    $('axFrom').textContent = rFrom >= 0 ? nm(rFrom) : ''; $('axTo').textContent = rTo >= 0 ? nm(rTo) : '';
+    if (!route) {
+      $('hops').textContent = '–'; $('avg').textContent = '–';
+      $('routeSub').textContent = rFrom >= 0 && rTo >= 0 ? 'Hai skill này không có đường truyền qua các skill gần nghĩa.' : 'Chọn hai skill để xem tín hiệu đi qua những nơ-ron nào.';
+      return;
+    }
+    const n = route.links.length, sims = route.links.map(k => links[k][2]);
+    $('hops').textContent = n;
+    $('routeSub').textContent = `${nm(rFrom)} → ${nm(rTo)} · ${route.nodes.length} nơ-ron · ${new Set(route.nodes.map(gp)).size} cụm`;
+    $('avg').textContent = n ? Math.round(sims.reduce((s, v) => s + v, 0) / n) + '%' : '–';
+    if (!n) return;
+    const base = 48, top = Math.max(...sims, 1) * 1.15; // zero baseline, highest step near the top
+    const pts = sims.map((v, i) => [n === 1 ? 150 : 8 + i * 284 / (n - 1), base - v / top * 40]);
+    const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
+    const defs = svgEl('defs', {}), lg = svgEl('linearGradient', { id: 'sg', x1: 0, x2: 0, y1: 0, y2: 1 });
+    lg.append(svgEl('stop', { offset: 0, 'stop-color': '#111418', 'stop-opacity': .12 }), svgEl('stop', { offset: 1, 'stop-color': '#111418', 'stop-opacity': 0 }));
+    defs.append(lg); svg.append(defs);
+    svg.append(svgEl('line', { x1: 0, x2: 300, y1: base, y2: base, stroke: 'rgba(17,20,24,.15)', 'stroke-width': 1 }));
+    if (n > 1) svg.append(svgEl('path', { d: `${d}L${pts[n - 1][0]},${base}L${pts[0][0]},${base}Z`, fill: 'url(#sg)' }));
+    svg.append(svgEl('path', { d, fill: 'none', stroke: '#111418', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
+    pts.forEach((p, i) => {
+      const k = route.links[i], hit = svgEl('g', {}), t = svgEl('title', {});
+      t.textContent = `Bước ${i + 1}: ${nm(route.nodes[i])} → ${nm(route.nodes[i + 1])} · giống ${sims[i]}%` + (links[k][3] ? ` · từ chung: ${links[k][3]}` : '');
+      hit.append(t, svgEl('circle', { cx: p[0], cy: p[1], r: 9, fill: 'transparent' }), svgEl('circle', { cx: p[0], cy: p[1], r: 2.8, fill: '#fff', stroke: '#111418', 'stroke-width': 1.5 }));
+      svg.append(hit);
+    });
+  }
+  function renderTrace() {
+    const ol = $('hopList');
+    ol.replaceChildren();
+    $('hopCount').textContent = route ? `${route.links.length} bước` : '–';
+    if (!route) return;
+    route.nodes.forEach((i, h) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'hop' + (h === 0 || h === route.nodes.length - 1 ? ' end' : '');
+      const dot = document.createElement('span'); dot.className = 'dot';
+      const name = document.createElement('span'); name.className = 'nm'; name.textContent = nm(i);
+      const small = document.createElement('small'); small.textContent = groups[gp(i)].name; name.append(small);
+      const val = document.createElement('span'); val.className = 'val num';
+      if (h === 0) { val.textContent = 'đầu'; b.title = 'Điểm đầu'; }
+      else {
+        const k = route.links[h - 1];
+        val.textContent = links[k][2] + '%';
+        b.title = `Giống bước trước ${links[k][2]}%` + (links[k][3] ? ` · từ chung: ${links[k][3]}` : '');
+      }
+      b.append(dot, name, val);
+      b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
+      li.append(b); ol.append(li);
+    });
+  }
+  function renderLegend() {
+    const ul = $('legend');
+    groups.forEach((g, k) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'lg'; b.dataset.g = k; b.setAttribute('aria-pressed', 'false');
+      b.style.setProperty('--c', g.color); b.title = `Nguồn: ${g.source}`;
+      b.setAttribute('aria-label', `${g.name}, ${gSize[k]} skill`);
+      const sw = document.createElement('span'); sw.className = 'sw';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = g.name;
+      const n = document.createElement('span'); n.className = 'n num'; n.textContent = fmt(gSize[k]);
+      b.append(sw, t, n);
+      b.addEventListener('click', () => { setFocusGroup(focusGroup === k ? -1 : k); touched(); });
+      li.append(b); ul.append(li);
+    });
+  }
+  function hopsFrom(a) {
+    const d = new Int16Array(N).fill(-1), q = [a];
+    d[a] = 0;
+    for (let h = 0; h < q.length; h++) for (const [v] of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
+    return d;
+  }
+  function defaultRoute() { // 3 to 5 steps between the two biggest groups, from busy skills
+    const members = g => [...Array(N).keys()].filter(i => gp(i) === g).sort((a, b) => deg[b] - deg[a]);
+    const A = members(bySize[0]);
+    if (bySize.length < 2) return [A[0], -1];
+    const B = members(bySize[1]);
+    let best = null;
+    for (const a of A.slice(0, 15)) {
+      const d = hopsFrom(a);
+      for (const b of B) {
+        if (d[b] < 3 || d[b] > 5) continue;
+        const score = deg[a] + deg[b] - Math.abs(d[b] - 4);
+        if (!best || score > best[2]) best = [a, b, score];
+      }
+    }
+    return best ? [best[0], best[1]] : [A[0], -1];
+  }
+  function resetView() {
+    select(-1); setFocusGroup(-1, false);
+    flyTo(0, 0, 0, fitD, PITCH0); touched();
+  }
+  const ICON_PAUSE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>';
+  const ICON_PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4c0 .5.5.8.9.5l6.5-4.2c.4-.3.4-.8 0-1.1L3.9 1.3c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>';
+  function setLive(on) {
+    live = on;
+    const b = $('zLive');
+    b.innerHTML = on ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Tạm dừng chuyển động' : 'Cho mạng quay và xung thần kinh chạy tiếp';
+    if (!on) { pulses.length = 0; sparks.length = 0; }
+    dirty = true;
+  }
+
+  $('cClose').addEventListener('click', () => select(-1));
+  $('cMore').addEventListener('click', () => {
+    const open = $('cDesc').classList.toggle('open');
+    $('cMore').textContent = open ? 'Thu gọn' : 'Xem thêm'; measureCard();
+  });
+  $('cFrom').addEventListener('click', () => { if (sel >= 0) setRoute(sel, rTo); });
+  $('cTo').addEventListener('click', () => { if (sel >= 0) setRoute(rFrom, sel); });
+  $('zIn').addEventListener('click', () => zoomCenter(1.35));
+  $('zOut').addEventListener('click', () => zoomCenter(1 / 1.35));
+  $('zReset').addEventListener('click', resetView);
+  $('zLive').addEventListener('click', () => setLive(!live));
+  $('swap').addEventListener('click', () => { setRoute(rTo, rFrom); touched(); });
+  $('traceBtn').addEventListener('click', () => {
+    const l = $('hopList'), open = l.hidden; l.hidden = !open; $('traceBtn').setAttribute('aria-expanded', String(open));
+  });
+  $('groupsBtn').addEventListener('click', () => {
+    const p = $('groupsPanel'), open = p.hidden; p.hidden = !open; $('groupsBtn').setAttribute('aria-expanded', String(open));
+  });
+  $('colorBy').addEventListener('change', e => {
+    colorBy = e.target.checked; $('legend').classList.toggle('colored', colorBy); dirty = true;
+  });
+  const q = $('q');
+  const searchGo = () => {
+    const i = findSkill(q.value);
+    if (i >= 0) { q.value = nm(i); setFocusGroup(-1, false); select(i, true); touched(); }
+  };
+  q.addEventListener('change', searchGo);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') searchGo(); });
+  for (const [id, isFrom] of [['from', true], ['to', false]]) {
+    const inp = $(id);
+    inp.addEventListener('focus', () => inp.select());
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', () => {
+      const i = findSkill(inp.value), cur = isFrom ? rFrom : rTo;
+      if (i < 0) { inp.value = cur >= 0 ? nm(cur) : ''; return; }
+      if (isFrom) setRoute(i, rTo); else setRoute(rFrom, i);
+      flyToRoute(); touched();
+    });
+  }
+  addEventListener('keydown', e => {
+    const typing = e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';
+    if (e.key === 'Escape') {
+      if (typing) e.target.blur(); else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
+      return;
+    }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); q.focus(); }
+    else if (e.key === '+' || e.key === '=') zoomCenter(1.35);
+    else if (e.key === '-') zoomCenter(1 / 1.35);
+    else if (e.key === '0') resetView();
+    else if (e.key === ' ' && document.activeElement === cv) { e.preventDefault(); setLive(!live); }
+    else if (document.activeElement === cv && e.key.startsWith('Arrow')) { // arrows turn the network
+      e.preventDefault(); freePitch();
+      if (e.key === 'ArrowLeft') cam.yaw -= .14; else if (e.key === 'ArrowRight') cam.yaw += .14;
+      else if (e.key === 'ArrowUp') cam.pitch = clamp(cam.pitch - .12, -PMAX, PMAX); else cam.pitch = clamp(cam.pitch + .12, -PMAX, PMAX);
+      touched();
+    }
+  });
+  addEventListener('resize', resize);
+
+  function init() {
+    try {
+      if (!loadLayout()) { layout(); saveLayout(); }
+      measure(); buildLinks(); buildDust();
+      cam.d = fitD;
+      ctx.font = `500 10.5px ${FONT}`;
+      for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
+      const dl = $('names');
+      for (const n of [...nodes].map(n => n[0]).sort()) { const o = document.createElement('option'); o.value = n; dl.append(o); }
+      $('sSkills').textContent = fmt(N); $('sLinks').textContent = fmt(L); $('sGroups').textContent = fmt(GN);
+      $('sCross').textContent = fmt(CROSS.reduce((s, v) => s + v, 0));
+      $('gCount').textContent = GN;
+      renderLegend(); setLive(live);
+      const [a, b] = defaultRoute();
+      setRoute(a, b);
+      ready = true;
+      $('status').remove();
+      requestAnimationFrame(t => { last = t; frame(t); });
+    } catch (err) {
+      $('status').textContent = 'Không dựng được mạng nơ-ron: ' + err.message;
+      console.error(err);
+    }
+  }
+  resize();
+  setTimeout(init, 30);
+})();
+</script>
+</body>
+</html>

@@ -6,8 +6,9 @@
 What it writes:
 - <vault>/Skills/<group>/<skill>.md: description, group, the 3 closest skills, link to the source file, full SKILL.md.
 - <vault>/Skills/Nhóm <group>.md: one note per source group, and <vault>/Skills/Tất cả skill.md as the index.
-- <vault>/Skills/skill-globe.html: the same skills on a 3D globe (tools/skill_globe.html filled with the data), linked
-  from the index note and opened in a browser. Clicking a skill there opens its note in Obsidian.
+- <vault>/Skills/skill-network.html: the same skills as a 3D network of neurons that turns slowly and can be rotated,
+  one cluster per group (tools/skill_network.html filled with the data), linked from the index note and opened in a
+  browser. Clicking a skill there opens its note in Obsidian.
 - The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
   (switched on in appearance.json): black sky, electric-blue links, blue skill nodes and white group notes.
   --group-colours gives each group its own colour instead.
@@ -36,9 +37,9 @@ if not ARGS:
 VAULT = ARGS[0]
 R = ARGS[1] if len(ARGS) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(VAULT, 'Skills')
-GLOBE = os.path.join(OUT, 'skill-globe.html')
-GLOBE_URL = 'file:///' + urllib.parse.quote(os.path.abspath(GLOBE).replace(os.sep, '/').lstrip('/'), safe='/:')
-TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_globe.html')
+PAGE = os.path.join(OUT, 'skill-network.html')
+PAGE_URL = 'file:///' + urllib.parse.quote(os.path.abspath(PAGE).replace(os.sep, '/').lstrip('/'), safe='/:')
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_network.html')
 MARK = os.path.join(OUT, '.generated-by-claude')
 K, MIN_SIM, CAP, SAME_GROUP = 3, 0.08, 6, 1.6
 REPO_URL = 'file:///' + R.replace('\\', '/').lstrip('/')
@@ -359,8 +360,10 @@ root = ['---', 'tags:', '  - nhom-skill', '---', '# Tất cả skill', '',
         f'gồm mô tả, nhóm, {K} skill gần nghĩa nhất và toàn bộ nội dung SKILL.md. Nội dung skill giữ nguyên tiếng Anh '
         'như bản gốc.', '', '| Nhóm | Số skill | Nguồn |', '|---|---:|---|', *rows, '',
         '## Xem dạng mạng', '',
-        f'- **Quả cầu 3D:** [mở skill-globe.html]({GLOBE_URL}) (mở bằng trình duyệt). Kéo để xoay, bấm một skill để '
-        'xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để xem lộ trình nối chúng.',
+        f'- **Mạng nơ-ron skill 3D:** [mở skill-network.html]({PAGE_URL}) (mở bằng trình duyệt). Mỗi skill là một nơ-ron, '
+        'skill cùng nhóm tụ thành một cụm, xung thần kinh chạy dọc các liên kết gần nghĩa. Mạng luôn tự quay chậm; kéo để '
+        'xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần, xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để '
+        'xem đường truyền nối chúng.',
         '- Mở Graph view bằng Ctrl+G, hoặc biểu tượng đồ thị ở thanh bên trái.',
         ('- Mỗi màu là một nhóm. Nút lớn là ghi chú nhóm; đường nối giữa hai skill nghĩa là chúng gần nghĩa.' if GROUP_COLOURS else
          '- Nút trắng là ghi chú nhóm, nút xanh là skill; đường nối giữa hai skill nghĩa là chúng gần nghĩa.'),
@@ -378,7 +381,7 @@ for dp, _, _ in sorted(os.walk(OUT), key=lambda w: -len(w[0])):
         except OSError:
             pass  # Obsidian may hold the folder open; an empty folder does no harm
 
-# ---------- 3D globe: the template filled with skills, groups and the related pairs (with how alike they are) ----------
+# ---------- network page: the template filled with skills, groups and the related pairs (with how alike they are) ----------
 gi = {n: k for k, n in enumerate(order)}
 pairs = {}
 for i in range(N):
@@ -388,16 +391,16 @@ for i in range(N):
             shared = vecs[a].keys() & vecs[b].keys()
             sim = sum(vecs[a][t] ** 2 for t in shared) / (norms[a] * norms[b])
             pairs[a, b] = [a, b, round(100 * sim), ', '.join(sorted(shared, key=lambda t: (-idf[t], t))[:3])]
-globe = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL, 'commit': head, 'date': today,
-         'groups': [{'name': n, 'color': '#' + G[n]['color'].lower(), 'source': G[n]['label']} for n in order],
-         'nodes': [[s['name'], gi[s['group']], s['desc']] for s in skills],
-         'links': sorted(pairs.values())}
+net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL,
+       'groups': [{'name': n, 'color': '#' + G[n]['color'].lower(), 'source': G[n]['label']} for n in order],
+       'nodes': [[s['name'], gi[s['group']], s['desc']] for s in skills],
+       'links': sorted(pairs.values())}
 SLOT = '/*__SKILL_DATA__*/null'
 page = open(TEMPLATE, encoding='utf-8').read() if os.path.exists(TEMPLATE) else ''
 if SLOT in page:
-    write(GLOBE, page.replace(SLOT, json.dumps(globe, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')))
+    write(PAGE, page.replace(SLOT, json.dumps(net, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')))
 else:
-    warn.append(f'no data slot in {TEMPLATE}: 3D globe not written')
+    warn.append(f'no data slot in {TEMPLATE}: network page not written')
 
 # ---------- graph look: display and forces, node colours, a CSS snippet for background and lines ----------
 LOOK = {'showTags': False, 'showAttachments': False, 'hideUnresolved': True, 'showArrow': False,
@@ -461,7 +464,7 @@ for dirpath, _, files in os.walk(OUT):
                 local_md[target] += 1
 
 print(f'skills: {N}  notes written: {notes}  into: {OUT}')
-print(f'3D globe: {GLOBE} ({len(pairs)} links)' if SLOT in page else '3D globe: not written')
+print(f'network page: {PAGE} ({len(pairs)} links)' if SLOT in page else 'network page: not written')
 for n in order:
     print(f'  {n}: {len(by_group[n])}')
 print(f"related links: {sum(len(s['related']) for s in skills)}; skills with none: {sum(not s['related'] for s in skills)}; "
