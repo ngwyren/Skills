@@ -56,10 +56,11 @@ git -C ~/.claude/skills add -A && git -C ~/.claude/skills commit -m "Update skil
 
 ## Obsidian notes
 
-`tools/build_obsidian_notes.py` writes every skill into an Obsidian vault, so Graph view shows the skills as a network coloured by source. Each skill gets a note with its description, group, the 3 closest skills and the full SKILL.md; each source gets a group note; `Tất cả skill` is the index. Notes go to `<vault>/Skills`, which the script deletes and rewrites on each run.
+`tools/build_obsidian_notes.py` writes every skill into an Obsidian vault, so Graph view shows the skills as a network. Each skill gets a note with its description, group, the 3 closest skills and the full SKILL.md; each source gets a group note; `Tất cả skill` is the index. Notes go to `<vault>/Skills`, which the script rewrites on each run. It also sets the Graph view look (black sky, electric-blue links and skills, white group notes; CSS snippet `skill-graph`), and writes `<vault>/Skills/skill-globe.html`: the same skills on a 3D globe, built from the template `tools/skill_globe.html`. The index note links to it. Open it in a browser to rotate the globe, see a skill and open its note in Obsidian, or pick two skills to see the chain of related skills between them.
 
 ```bash
 uv run --with pyyaml python tools/build_obsidian_notes.py "<path to vault>"
+uv run --with pyyaml python tools/build_obsidian_notes.py "<path to vault>" --group-colours   # a colour per group in Graph view
 ```
 
-Obsidian keeps graph settings in memory and writes them back, so close Graph view before running the script, then run **Reload app without saving** from the command palette to load the group colours. A skill from a source the script does not know yet lands in the `Khác` group: add a rule for its commit in `group_of()`.
+Obsidian keeps graph settings in memory and writes them back, so close Graph view before running the script, then run **Reload app without saving** from the command palette to load the new look. A skill from a source the script does not know yet lands in the `Khác` group: add a rule for its commit in `group_of()`.

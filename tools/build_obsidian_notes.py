@@ -1,14 +1,19 @@
 """Write every skill in this repo into an Obsidian vault, so Graph view shows them as a network.
 
-    python tools/build_obsidian_notes.py "<vault>" [skills-repo]
+    python tools/build_obsidian_notes.py "<vault>" [skills-repo] [--group-colours]
     uv run --with pyyaml python tools/build_obsidian_notes.py "<vault>"
 
 What it writes:
 - <vault>/Skills/<group>/<skill>.md: description, group, the 3 closest skills, link to the source file, full SKILL.md.
 - <vault>/Skills/Nhóm <group>.md: one note per source group, and <vault>/Skills/Tất cả skill.md as the index.
-- colorGroups in <vault>/.obsidian/graph.json, one colour per group.
+- <vault>/Skills/skill-globe.html: the same skills on a 3D globe (tools/skill_globe.html filled with the data), linked
+  from the index note and opened in a browser. Clicking a skill there opens its note in Obsidian.
+- The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
+  (switched on in appearance.json): black sky, electric-blue links, blue skill nodes and white group notes.
+  --group-colours gives each group its own colour instead.
 
-<vault>/Skills is deleted and rewritten on each run, only if this script made it (marker file inside).
+<vault>/Skills is rewritten on each run, and notes of skills that are gone are removed. The script only touches
+it if it made it (marker file inside).
 Obsidian keeps graph settings in memory and writes them back over the file: close Graph view before running,
 then run "Reload app without saving" from the command palette.
 PyYAML is optional; without it the frontmatter is read with a simpler parser.
@@ -20,17 +25,22 @@ import json
 import math
 import os
 import re
-import shutil
 import subprocess
 import sys
+import urllib.parse
 
-if len(sys.argv) < 2:
+ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
+GROUP_COLOURS = '--group-colours' in sys.argv[1:]
+if not ARGS:
     sys.exit(__doc__)
-VAULT = sys.argv[1]
-R = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VAULT = ARGS[0]
+R = ARGS[1] if len(ARGS) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(VAULT, 'Skills')
+GLOBE = os.path.join(OUT, 'skill-globe.html')
+GLOBE_URL = 'file:///' + urllib.parse.quote(os.path.abspath(GLOBE).replace(os.sep, '/').lstrip('/'), safe='/:')
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_globe.html')
 MARK = os.path.join(OUT, '.generated-by-claude')
-K, MIN_SIM = 3, 0.08
+K, MIN_SIM, CAP, SAME_GROUP = 3, 0.08, 6, 1.6
 REPO_URL = 'file:///' + R.replace('\\', '/').lstrip('/')
 
 try:
@@ -39,32 +49,33 @@ except ImportError:
     yaml = None
 
 GROUPS = [
-    ('ECC', 'ecc', '4A90E2', 'https://github.com/affaan-m/ECC', 'affaan-m/ECC',
+    ('ECC', 'ecc', '338CED', 'https://github.com/affaan-m/ECC', 'affaan-m/ECC',
      'Bộ lớn nhất, từ Everything Claude Code 2.2.3: mẫu code cho từng ngôn ngữ và framework, kiểm thử, '
      'bảo mật, vận hành agent, nghiên cứu, nội dung và vận hành kinh doanh.'),
-    ('Blender', 'blender', 'F5A623', 'https://github.com/arjun988/blender-skills', 'arjun988/blender-skills',
+    ('Blender', 'blender', 'E76624', 'https://github.com/arjun988/blender-skills', 'arjun988/blender-skills',
      'Dựng 3D trong Blender qua MCP: mô hình, vật liệu, ánh sáng, máy quay, animation, phong cách hình ảnh, '
      'thể loại game và xuất file sang game engine.'),
-    ('Matt Pocock', 'matt-pocock', '7ED321', 'https://github.com/mattpocock/skills', 'mattpocock/skills',
+    ('Matt Pocock', 'matt-pocock', '00A888', 'https://github.com/mattpocock/skills', 'mattpocock/skills',
      'Quy trình làm phần mềm của Matt Pocock: hỏi kỹ yêu cầu, viết spec, chia ticket, implement, code review, '
      'mô hình miền, bàn giao và dạy học.'),
-    ('Remotion', 'remotion', 'BD10E0', 'https://github.com/remotion-dev/skills', 'remotion-dev/skills',
+    ('Remotion', 'remotion', 'D28E05', 'https://github.com/remotion-dev/skills', 'remotion-dev/skills',
      'Làm video bằng React với Remotion: tạo dự án, phụ đề, âm thanh và hình ảnh, bản đồ, render. '
      'Công ty trên 3 người cần mua license Remotion.'),
-    ('Caveman', 'caveman', 'C69C6D', 'https://github.com/JuliusBrussee/caveman', 'JuliusBrussee/caveman',
+    ('Caveman', 'caveman', 'E24D8B', 'https://github.com/JuliusBrussee/caveman', 'JuliusBrussee/caveman',
      'Trả lời cực ngắn kiểu «người tiền sử» để tiết kiệm token, kèm các skill sửa code gọn và an toàn '
      'như investigate-first, surgical-patch, safe-refactor.'),
-    ('Anthropic', 'anthropic', 'D97757', 'https://github.com/anthropics/skills', 'anthropics/skills',
+    ('Anthropic', 'anthropic', '0AAC23', 'https://github.com/anthropics/skills', 'anthropics/skills',
      'Skill chính thức của Anthropic: thiết kế canvas, nghệ thuật thuật toán, frontend, theme, xây MCP server, '
      'test web app, web artifacts và đồng soạn tài liệu.'),
-    ('Tự viết', 'tu-viet', '50E3C2', '', 'tự viết cho repo này',
+    ('Tự viết', 'tu-viet', '9887EF', '', 'tự viết cho repo này',
      'Skill viết riêng cho repo này về chi tiết giao diện: bo góc lồng nhau, tab cuộn, folder tabs, app shell, '
      'nút bo tròn. Dựa trên các bài thiết kế công khai của Ariakit.'),
-    ('Motion', 'motion', 'F8E71C', 'https://github.com/motiondivision/ai-kit', 'motiondivision/ai-kit',
+    ('Motion', 'motion', 'EB6263', 'https://github.com/motiondivision/ai-kit', 'motiondivision/ai-kit',
      'Hoạt ảnh web với thư viện Motion. Cần thêm Motion MCP server trên mỗi máy.'),
-    ('Khác', 'khac', 'B0B0B0', '', 'chưa xếp nhóm',
+    ('Khác', 'khac', '9C9C9C', '', 'chưa xếp nhóm',
      'Skill thêm vào sau mà script chưa biết thuộc bộ nào. Thêm một dòng cho commit của chúng trong group_of().'),
 ]
+# Colours: a palette checked for colour-blind and normal-vision separation on the dark background, in a fixed order.
 G = {g[0]: dict(slug=g[1], color=g[2], url=g[3], label=g[4], desc=g[5]) for g in GROUPS}
 
 CAVEMAN = set('caveman ultracave megacave caveman-help caveman-commit caveman-review caveman-explore '
@@ -259,24 +270,42 @@ df = collections.Counter(t for ts in toks for t in ts)
 idf = {t: math.log(N / c) for t, c in df.items() if 1 < c < 0.2 * N}
 vecs = [{t: idf[t] for t in ts if t in idf} for ts in toks]
 norms = [math.sqrt(sum(v * v for v in vec.values())) or 1 for vec in vecs]
-for i, s in enumerate(skills):
+cands = []
+for i in range(N):
     scores = []
     for j in range(N):
         if i == j:
             continue
         shared = vecs[i].keys() & vecs[j].keys()
         if shared:
-            scores.append((sum(vecs[i][t] ** 2 for t in shared) / (norms[i] * norms[j]), j))
+            sim = sum(vecs[i][t] ** 2 for t in shared) / (norms[i] * norms[j])
+            # Same-group neighbours count a bit more, so each group forms its own cluster in Graph view.
+            scores.append((sim * (SAME_GROUP if skills[i]['group'] == skills[j]['group'] else 1), i, j))
     scores.sort(reverse=True)
-    s['related'] = [skills[j]['name'] for sc, j in scores[:K] if sc >= MIN_SIM]
+    cands += [c for c in scores[:20] if c[0] >= MIN_SIM]
+# Best pairs first, but no skill is picked by more than CAP others, so no node turns into a hub of its own.
+rel, indeg = [[] for _ in range(N)], collections.Counter()
+for sc, i, j in sorted(cands, reverse=True):
+    if len(rel[i]) < K and indeg[j] < CAP:
+        rel[i].append(j)
+        indeg[j] += 1
+for i, s in enumerate(skills):
+    s['related'] = [skills[j]['name'] for j in rel[i]]
 
 # ---------- write ----------
-if os.path.exists(OUT):
-    if not os.path.exists(MARK):
-        sys.exit(f'{OUT} exists and was not made by this script; stopping.')
-    shutil.rmtree(OUT)
-os.makedirs(OUT)
+if os.path.exists(OUT) and not os.path.exists(MARK):
+    sys.exit(f'{OUT} exists and was not made by this script; stopping.')
+os.makedirs(OUT, exist_ok=True)
 open(MARK, 'w').close()
+
+
+def key(p):
+    return os.path.normcase(os.path.abspath(p))
+
+
+# Overwrite in place and remove only stale notes: Obsidian watches the folders, so Windows refuses to delete them.
+old = {key(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs if f.endswith('.md')}
+written = set()
 
 head = git('rev-parse', '--short', 'HEAD').strip()
 today = datetime.date.today().isoformat()
@@ -291,6 +320,7 @@ def short(desc, n=140):
 
 
 def write(path, text):
+    written.add(key(path))
     with open(path, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(text.rstrip('\n') + '\n')
 
@@ -298,7 +328,7 @@ def write(path, text):
 for s in skills:
     g = G[s['group']]
     os.makedirs(os.path.join(OUT, s['group']), exist_ok=True)
-    lines = ['---', 'tags:', '  - skill', f"  - nhom/{g['slug']}",
+    lines = ['---', 'tags:', f"  - nhom/{g['slug']}",
              f"nhóm: {json.dumps(s['group'], ensure_ascii=False)}",
              f"nguồn: {json.dumps(g['label'], ensure_ascii=False)}", '---', f"# {s['name']}", '']
     if s['desc']:
@@ -329,22 +359,92 @@ root = ['---', 'tags:', '  - nhom-skill', '---', '# Tất cả skill', '',
         f'gồm mô tả, nhóm, {K} skill gần nghĩa nhất và toàn bộ nội dung SKILL.md. Nội dung skill giữ nguyên tiếng Anh '
         'như bản gốc.', '', '| Nhóm | Số skill | Nguồn |', '|---|---:|---|', *rows, '',
         '## Xem dạng mạng', '',
+        f'- **Quả cầu 3D:** [mở skill-globe.html]({GLOBE_URL}) (mở bằng trình duyệt). Kéo để xoay, bấm một skill để '
+        'xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để xem lộ trình nối chúng.',
         '- Mở Graph view bằng Ctrl+G, hoặc biểu tượng đồ thị ở thanh bên trái.',
-        '- Mỗi màu là một nhóm. Nút lớn là ghi chú nhóm; đường nối giữa hai skill nghĩa là chúng gần nghĩa.',
+        ('- Mỗi màu là một nhóm. Nút lớn là ghi chú nhóm; đường nối giữa hai skill nghĩa là chúng gần nghĩa.' if GROUP_COLOURS else
+         '- Nút trắng là ghi chú nhóm, nút xanh là skill; đường nối giữa hai skill nghĩa là chúng gần nghĩa.'),
         '- Gõ `path:Skills/Blender` vào ô lọc của Graph view để chỉ xem một nhóm.', '',
         '## Cập nhật', '',
         'Thư mục Skills được soạn tự động bằng `tools/build_obsidian_notes.py` trong repo Skills. Khi skill thay đổi, '
         'chạy lại script đó hoặc nhờ Claude. Đừng sửa tay trong thư mục này vì lần soạn sau sẽ ghi đè.']
 write(os.path.join(OUT, 'Tất cả skill.md'), '\n'.join(root))
+for p in old - written:  # notes of skills that are gone
+    os.remove(p)
+for dp, _, _ in sorted(os.walk(OUT), key=lambda w: -len(w[0])):
+    if dp != OUT and not os.listdir(dp):
+        try:
+            os.rmdir(dp)
+        except OSError:
+            pass  # Obsidian may hold the folder open; an empty folder does no harm
 
-# ---------- graph colours ----------
-gpath = os.path.join(VAULT, '.obsidian', 'graph.json')
-graph = json.load(open(gpath, encoding='utf-8')) if os.path.exists(gpath) else {}
-graph['colorGroups'] = [{'query': f"tag:#nhom/{G[n]['slug']}", 'color': {'a': 1, 'rgb': int(G[n]['color'], 16)}}
-                        for n in order]
-os.makedirs(os.path.dirname(gpath), exist_ok=True)
-with open(gpath, 'w', encoding='utf-8', newline='\n') as fh:
-    json.dump(graph, fh, indent=2, ensure_ascii=False)
+# ---------- 3D globe: the template filled with skills, groups and the related pairs (with how alike they are) ----------
+gi = {n: k for k, n in enumerate(order)}
+pairs = {}
+for i in range(N):
+    for j in rel[i]:
+        a, b = min(i, j), max(i, j)
+        if (a, b) not in pairs:
+            shared = vecs[a].keys() & vecs[b].keys()
+            sim = sum(vecs[a][t] ** 2 for t in shared) / (norms[a] * norms[b])
+            pairs[a, b] = [a, b, round(100 * sim), ', '.join(sorted(shared, key=lambda t: (-idf[t], t))[:3])]
+globe = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL, 'commit': head, 'date': today,
+         'groups': [{'name': n, 'color': '#' + G[n]['color'].lower(), 'source': G[n]['label']} for n in order],
+         'nodes': [[s['name'], gi[s['group']], s['desc']] for s in skills],
+         'links': sorted(pairs.values())}
+SLOT = '/*__SKILL_DATA__*/null'
+page = open(TEMPLATE, encoding='utf-8').read() if os.path.exists(TEMPLATE) else ''
+if SLOT in page:
+    write(GLOBE, page.replace(SLOT, json.dumps(globe, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')))
+else:
+    warn.append(f'no data slot in {TEMPLATE}: 3D globe not written')
+
+# ---------- graph look: display and forces, node colours, a CSS snippet for background and lines ----------
+LOOK = {'showTags': False, 'showAttachments': False, 'hideUnresolved': True, 'showArrow': False,
+        'textFadeMultiplier': 0, 'nodeSizeMultiplier': 1.15, 'lineSizeMultiplier': 0.6,
+        'centerStrength': 0.25, 'repelStrength': 16, 'linkStrength': 0.7, 'linkDistance': 110}
+CSS = '''/* skill-graph: "optical backbone" look for Graph view (black sky, faint stars, electric-blue links),
+   written by tools/build_obsidian_notes.py */
+.workspace-leaf-content[data-type="graph"] .view-content {
+  background-color: #04060a;
+  background-image:
+    radial-gradient(circle at 18% 27%, rgba(255, 255, 255, .75) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 63% 71%, rgba(190, 215, 255, .6) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 81% 19%, rgba(255, 255, 255, .5) 0 .8px, transparent 1.4px),
+    radial-gradient(circle at 37% 88%, rgba(255, 255, 255, .45) 0 .8px, transparent 1.4px),
+    radial-gradient(ellipse at 50% 48%, rgba(37, 110, 255, .16) 0%, rgba(37, 110, 255, .05) 35%, transparent 65%);
+  background-size: 260px 260px, 340px 340px, 190px 190px, 430px 430px, 100% 100%;
+}
+.graph-view.color-fill { color: #5aa9ff; }
+.graph-view.color-fill-focused { color: #ffffff; }
+.graph-view.color-fill-tag { color: #6d8fc9; }
+.graph-view.color-fill-attachment { color: #6d8fc9; }
+.graph-view.color-fill-unresolved { color: #2a3a5c; opacity: .6; }
+.graph-view.color-fill-highlight { color: #ffffff; }
+.graph-view.color-circle { color: #9fd3ff; }
+.graph-view.color-line { color: #2a7cff; opacity: .5; }
+.graph-view.color-line-highlight { color: #8fd0ff; opacity: 1; }
+.graph-view.color-arrow { color: #2a7cff; }
+.graph-view.color-text { color: #b9c7dd; }
+'''
+OBS = os.path.join(VAULT, '.obsidian')
+os.makedirs(os.path.join(OBS, 'snippets'), exist_ok=True)
+
+
+def update_json(path, change):
+    data = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+    change(data)
+    with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+
+
+# Group notes are white. Skills are electric blue like the links, unless --group-colours gives each group its colour.
+HUB = [{'query': 'tag:#nhom-skill', 'color': {'a': 1, 'rgb': 0xFFFFFF}}]
+PER_GROUP = [{'query': f"tag:#nhom/{G[n]['slug']}", 'color': {'a': 1, 'rgb': int(G[n]['color'], 16)}} for n in order]
+update_json(os.path.join(OBS, 'graph.json'), lambda d: d.update(LOOK, colorGroups=HUB + (PER_GROUP if GROUP_COLOURS else [])))
+write(os.path.join(OBS, 'snippets', 'skill-graph.css'), CSS)
+update_json(os.path.join(OBS, 'appearance.json'), lambda d: d.update(
+    enabledCssSnippets=sorted(set(d.get('enabledCssSnippets', [])) | {'skill-graph'})))
 
 # ---------- check ----------
 names = {s['name'] for s in skills} | {f'Nhóm {n}' for n in order} | {'Tất cả skill'}
@@ -361,9 +461,11 @@ for dirpath, _, files in os.walk(OUT):
                 local_md[target] += 1
 
 print(f'skills: {N}  notes written: {notes}  into: {OUT}')
+print(f'3D globe: {GLOBE} ({len(pairs)} links)' if SLOT in page else '3D globe: not written')
 for n in order:
     print(f'  {n}: {len(by_group[n])}')
-print(f"related links: {sum(len(s['related']) for s in skills)}; skills with none: {sum(not s['related'] for s in skills)}")
+print(f"related links: {sum(len(s['related']) for s in skills)}; skills with none: {sum(not s['related'] for s in skills)}; "
+      f"most picked: {max(indeg.values(), default=0)} times (cap {CAP})")
 print(f'unresolved wikilinks: {sum(unresolved.values())} {unresolved.most_common(5)}')
 print(f'local markdown links left: {sum(local_md.values())} {local_md.most_common(5)}')
 for w in warn:
