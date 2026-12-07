@@ -1,0 +1,11 @@
+source: https://github.com/tt-a1i/archify
+commit: fb0725dfe2e5d9d43155c09e78d1cc6f4ab2ac0f
+version: 3.3.5
+installed: 2026-12-07
+scope: 2 skills (archify, archify-pr), copied unmodified from the repo's archify/ and archify-pr/ folders (675 files, about 25 MB)
+skipped: the four maintainer skills in .agents/skills (archify-review, archify-tuning, simplify-codebase, test-value), which upstream marks internal, and everything outside the two skill folders (website, docs, tests, benchmarks)
+license: Apache-2.0, LICENSE and NOTICE inside each skill folder; archify also ships LICENSE-MIT for its pre-transition history and THIRD_PARTY_NOTICES.md for the bundled libraries
+what it is: archify turns a description, Mermaid, or a real codebase into a checked diagram delivered as one standalone HTML file (architecture, workflow, sequence, data flow, lifecycle, ERD, class, tree, timeline, waterfall), with dark and light themes and image, SVG and WebM export. It can also analyse a repository's architecture and make one-page "explainer" pages. archify-pr is its companion for explaining a branch change or pull request with diagrams.
+needs: Node.js 18 or newer on the machine, and Chrome for the browser check. The skill is a Node program (archify/bin/archify.mjs); without Node the instructions load but nothing can be rendered.
+network: on delivery it sends one GET to a fixed release manifest to see if a newer version exists (set ARCHIFY_UPDATE_CHECK_DISABLED=1 to turn that off); it never downloads or installs updates. Brand logos are fetched only from links given in a diagram. The pull-request features call the GitHub API and use GH_TOKEN or GITHUB_TOKEN if one is set.
+behaviour to know: by default archify offers, at most once per conversation, to turn a long structured answer into a page. A line `[archify explainer: on-demand]` in ~/.claude/CLAUDE.md silences the offer.
