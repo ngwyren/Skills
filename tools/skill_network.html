@@ -252,7 +252,7 @@
   for (let i = 0; i < N; i++) gSize[gp(i)]++;
   const bySize = [...gSize.keys()].sort((a, b) => gSize[b] - gSize[a]);
   const CODES = { ECC: 'ECC', Blender: 'BLD', 'Matt Pocock': 'MPK', Remotion: 'RMT', Caveman: 'CVM', Anthropic: 'ANT',
-                  'Tự viết': 'TỰ', Motion: 'MOT', 'Khác': 'KHÁC' };
+                  'Tự viết': 'TỰ', Motion: 'MOT', Archify: 'ARC', 'Khác': 'KHÁC' };
   const code = g => CODES[groups[g].name] || groups[g].name.slice(0, 3).toUpperCase();
   const GRGB = groups.map(g => [1, 3, 5].map(o => parseInt(g.color.slice(o, o + 2), 16)).join(','));
   const MONO = '17,20,24'; // the ink: neurons, links and names are near-black on white

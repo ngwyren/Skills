@@ -73,6 +73,9 @@ GROUPS = [
      'nút bo tròn. Dựa trên các bài thiết kế công khai của Ariakit.'),
     ('Motion', 'motion', 'EB6263', 'https://github.com/motiondivision/ai-kit', 'motiondivision/ai-kit',
      'Hoạt ảnh web với thư viện Motion. Cần thêm Motion MCP server trên mỗi máy.'),
+    ('Archify', 'archify', 'B8834A', 'https://github.com/tt-a1i/archify', 'tt-a1i/archify',
+     'Vẽ sơ đồ thành một file HTML mở được ở mọi trình duyệt: kiến trúc, quy trình, sequence, luồng dữ liệu, '
+     'vòng đời, ERD, class, cây, timeline, waterfall. Kèm archify-pr để giải thích pull request. Cần Node.js 18+.'),
     ('Khác', 'khac', '9C9C9C', '', 'chưa xếp nhóm',
      'Skill thêm vào sau mà script chưa biết thuộc bộ nào. Thêm một dòng cho commit của chúng trong group_of().'),
 ]
@@ -109,6 +112,8 @@ def group_of(name, commit):
         return 'Remotion' if name.startswith('remotion') else 'Anthropic' if name in ANTH else None
     if c.startswith(('859dd80', 'e529b38')):
         return 'Tự viết'
+    if c.startswith('dbad12f'):
+        return 'Archify'
     return None
 
 
