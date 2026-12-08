@@ -130,18 +130,9 @@
   .focus button:hover { background: rgba(255, 255, 255, .16); }
   .focus button:focus-visible { outline-color: #fff; outline-offset: -3px; }
 
-  .controls { left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 3px;
-    border-radius: 999px; }
-  .controls button { display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border: 0; border-radius: 999px;
-    background: none; color: var(--ink-2); transition-property: background-color, color, transform; transition-duration: .15s;
-    transition-timing-function: ease-out; }
-  .controls button:hover { background: var(--wash-2); color: var(--ink); }
-  .controls button:active { transform: scale(.96); }
-  .controls .sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
-  .hint { left: 50%; bottom: 70px; transform: translateX(-50%); font-size: 11.5px; color: var(--ink-3); white-space: nowrap;
-    transition: opacity .6s; pointer-events: none; }
 
   /* an opened skill */
+  .card, .tip { will-change: transform; }
   .card { left: 0; top: 0; width: 324px; padding: 14px 16px 16px; border-radius: 16px; box-shadow: var(--lift); outline: none;
     transition: opacity .15s; }
   .card.enter { animation: card-in .22s var(--out); }
@@ -185,12 +176,11 @@
   .tip small { margin-left: 7px; color: rgba(255, 255, 255, .66); font-size: 11px; }
   .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-3); font-size: 12.5px; }
 
-  @media (max-width: 1060px) { .hint { display: none; } }
   @media (max-width: 760px) {
     .search { left: 12px; right: 12px; top: 12px; width: auto; }
     .sessions { left: 12px; right: 12px; top: 62px; width: auto; }
     .sx-list { max-height: 22vh; }
-    .focus { top: auto; bottom: 66px; }
+    .focus { top: auto; bottom: 20px; }
     .card { width: min(324px, calc(100vw - 24px)); }
   }
   @media (max-height: 600px) { .sx-list { max-height: 30vh; } }
@@ -199,7 +189,7 @@
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. A skill that a working Claude session is using turns black; every other skill stays grey. The sessions are listed at the top left. Drag to rotate, scroll to zoom, click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
+  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. A skill that a working Claude session has taken up turns black, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. Drag with the middle mouse button to rotate (with Shift to move, with Ctrl to zoom), scroll to zoom, click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
 <h1 class="sr-only">Skill network</h1>
 
 <section class="ui panel sessions" id="sessions" aria-labelledby="sxTitle">
@@ -230,14 +220,6 @@
   <button type="button" id="fcClear" aria-label="Show every group" title="Show every group (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
 </div>
 
-<div class="ui panel controls" role="toolbar" aria-label="View">
-  <button type="button" id="zOut" aria-label="Zoom out" title="Zoom out (−)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-  <button type="button" id="zIn" aria-label="Zoom in" title="Zoom in (+)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8M7 3v8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-  <button type="button" id="zReset" aria-label="Show the whole network" title="Show the whole network (0)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.75 5V1.75H5M9 1.75h3.25V5M12.25 9v3.25H9M5 12.25H1.75V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-  <span class="sep" aria-hidden="true"></span>
-  <button type="button" id="zLive" aria-label="Turn the network" aria-pressed="true"></button>
-</div>
-<div class="ui hint" id="hint">Drag to rotate · Right-drag to pan · Scroll to zoom · Click a skill to fly in</div>
 
 <div class="ui panel card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
   <div class="card-head">
@@ -430,36 +412,11 @@
     const a = links[k][0], b = links[k][1], u = 1 - t, p = u * u, q = 2 * u * t, r = t * t;
     o[0] = p * X[a] + q * QX[k] + r * X[b]; o[1] = p * Y[a] + q * QY[k] + r * Y[b]; o[2] = p * Z[a] + q * QZ[k] + r * Z[b];
   }
-  const DA = new Float32Array(N); // which way each neuron's dendrites point
-  function turnDendrites() { const rand = rng(23); for (let i = 0; i < N; i++) DA[i] = rand() * TAU; }
-
-  // ---------- shapes: crisp dots and lines only, nothing soft ----------
-  const DEND = new Map();
-  function dendrites(rgb, v) { // a few branching dendrites around a soma, drawn once per colour and variant
-    const key = rgb + '/' + v;
-    if (DEND.has(key)) return DEND.get(key);
-    const size = 128, h = size / 2, c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'), rand = rng(101 + v * 17);
-    g.lineCap = 'round';
-    const arm = (x, y, ang, len, w, depth) => {
-      for (let s = 0, steps = 6; s < steps; s++) {
-        ang += (rand() - .5) * .5;
-        const nx = x + Math.cos(ang) * len / steps, ny = y + Math.sin(ang) * len / steps, f = 1 - s / steps;
-        g.strokeStyle = `rgba(${rgb},${(.1 + .5 * f).toFixed(3)})`; g.lineWidth = Math.max(.5, w * f);
-        g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
-        if (depth < 2 && s > 1 && s < 4 && rand() < .45) arm(nx, ny, ang + (rand() < .5 ? -1 : 1) * (.5 + .5 * rand()), len * .5, w * .6, depth + 1);
-        x = nx; y = ny;
-      }
-    };
-    const arms = 5 + ((rand() * 3) | 0);
-    for (let i = 0; i < arms; i++) arm(h, h, (i + rand() * .6) / arms * TAU, 26 + rand() * 30, 2.4, 0);
-    DEND.set(key, c);
-    return c;
-  }
-
   // ---------- sizes ----------
   function resize() {
-    DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (dpr !== DPR) SPR.clear(); // the text images are drawn for the screen's pixel size
+    DPR = dpr; W = innerWidth; H = innerHeight;
     for (const c of [sky, cv]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
     const wide = W >= 900;
     stage.l = wide ? 344 : 12; stage.r = wide ? W - 40 : W - 12; stage.t = wide ? 70 : 112; stage.b = wide ? H - 60 : H - 150;
@@ -518,12 +475,13 @@
     drawThreads();
     drawSomas();
     drawRings(now);
+    drawImpulses(now);
     drawSignals(now);
     drawLabels();
     if (ptr && !drag && !pinch) hover(ptr[0], ptr[1]); // the network turns under a still pointer
     placeCard(); placeTip();
   }
-  const BANDS = 4;
+  const BANDS = 16, SB = 12; // depth steps for the lines and the dots: fine enough that turning never shows a step
   function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
     const focus = focusOn(), base = [], cross = [];
     for (let b = 0; b < BANDS; b++) { base.push(new Path2D()); cross.push(new Path2D()); }
@@ -577,7 +535,8 @@
   }
   function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
-    const dimCore = new Path2D(), close = [], solo = [], hot = [];
+    for (let f = core.length; f < SB; f++) core.push(new Path2D());
+    const dimCore = new Path2D(), solo = [], hot = [];
     for (let i = 0; i < N; i++) {
       SZ[i] = 0;
       const sc = PS[i];
@@ -588,32 +547,25 @@
       if (v < .02) continue;
       const on = isOn(i);
       SZ[i] = clamp((10 + Math.sqrt(deg[i]) * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1); // its reach, for picking
-      if (on && SZ[i] > 24 && v > .5) close.push(i);
-      if (ACT[i] > .01) { hot.push(i); continue; }
+      if (ACT[i] > .01 || SPK[i] > .02) { hot.push(i); continue; }
       if (v < .98) { solo.push(i); continue; } // passing by the camera: it fades out on its own
-      const r = coreR(i, sc), p = on ? core[Math.min(2, (PF[i] * 3) | 0)] : dimCore;
+      const r = coreR(i, sc), p = on ? core[Math.min(SB - 1, (PF[i] * SB) | 0)] : dimCore;
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
     }
-    for (const i of close) { // near neurons show their dendrites
-      const s = SZ[i], a = PF[i] * PV[i] * clamp((s - 24) / 26, 0, 1) * (.6 + .4 * ACT[i]);
-      if (a < .02) continue;
-      const spr = dendrites(ACT[i] > .5 ? MONO : GREY, i & 3), h = s * 1.35;
-      const c = Math.cos(DA[i]) * DPR, n = Math.sin(DA[i]) * DPR;
-      ctx.globalAlpha = a; ctx.setTransform(c, n, -n, c, PX[i] * DPR, PY[i] * DPR);
-      ctx.drawImage(spr, -h, -h, 2 * h, 2 * h);
-    }
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
-    for (let f = 0; f < 3; f++) { ctx.fillStyle = `rgba(${GREY},${[.5, .78, 1][f]})`; ctx.fill(core[f]); }
+    ctx.globalAlpha = 1;
+    // many fine steps of depth, so a dot turning away fades instead of dropping a shade at a time
+    for (let f = 0; f < SB; f++) { ctx.fillStyle = `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`; ctx.fill(core[f]); }
     ctx.fillStyle = `rgba(${GREY},.3)`; ctx.fill(dimCore);
     for (const i of solo) {
       ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${GREY})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], coreR(i, PS[i]), 0, TAU); ctx.fill();
     }
     hot.sort((p, q) => PS[p] - PS[q]); // the far ones first
-    for (const i of hot) { // running: ink, a size up, with a fine ring round it
-      const a = ACT[i], r = coreR(i, PS[i]) * (1 + .5 * a) + .8 * a;
-      ctx.globalAlpha = PV[i]; ctx.fillStyle = `rgb(${mix(GREY, MONO, a)})`;
+    for (const i of hot) { // in use: ink, a size up, with a fine ring round it; an impulse arriving darkens it for a moment
+      const a = ACT[i], s = Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${mix(GREY, MONO, s)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
+      if (a < .02) continue;
       ctx.strokeStyle = `rgba(${MONO},${(.9 * a).toFixed(3)})`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3.5, 0, TAU); ctx.stroke();
     }
@@ -633,6 +585,28 @@
       ring(rp.i, rad(rp.i) + 2 + rp.grow * (1 - (1 - u) * (1 - u)), `rgba(${MONO},${(rp.a * (1 - u)).toFixed(3)})`, 1.3);
     }
   }
+  const IP = new Float64Array(3);
+  function drawImpulses(now) { // a dot running along a link, with a short ink stroke of the link behind it
+    ctx.lineCap = 'round';
+    for (const m of impulses) {
+      const u = (now - m.t0) / m.dur;
+      if (u <= 0 || u >= 1) continue;
+      const back = links[m.k][0] !== m.from, at = t => (back ? 1 - t : t);
+      const al = Math.min(PV[m.from] || 0, PV[m.to] || 0) * (isOn(m.from) || isOn(m.to) ? 1 : .3);
+      if (al < .05) continue;
+      ctx.beginPath();
+      let ok = true;
+      for (let q = 0; q <= 5; q++) {
+        linkPt(m.k, at(Math.max(0, u - .16 * (1 - q / 5))), IP);
+        if (!proj(IP[0], IP[1], IP[2], P4)) { ok = false; break; }
+        if (q) ctx.lineTo(P4[0], P4[1]); else ctx.moveTo(P4[0], P4[1]);
+      }
+      if (!ok) continue;
+      ctx.strokeStyle = `rgba(${MONO},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${MONO})`;
+      ctx.beginPath(); ctx.arc(P4[0], P4[1], 2.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    }
+  }
   function drawSignals(now) { // a session moving on to its next skill: a dot runs the arc from the one before
     ctx.fillStyle = `rgb(${MONO})`; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     for (const s of signals) {
@@ -644,26 +618,61 @@
     }
   }
   const LW = new Float32Array(N); // label widths at 10.5px, measured once
-  const say = (s, x, y) => { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }; // a white edge keeps names clear of the lines
+  // Canvas text snaps to whole pixels up and down, so a name on a slowly turning network would hop a pixel at a time.
+  // Each name is drawn once, a few times larger, into a small image; moved as an image it glides by parts of a pixel.
+  const SPR = new Map(), HAS_LS = 'letterSpacing' in ctx;
+  function sprite(text, font, rgb, ls) {
+    const key = font + '|' + rgb + '|' + ls + '|' + text;
+    let s = SPR.get(key);
+    if (s) return s;
+    if (SPR.size > 3000) SPR.clear();
+    const S = Math.max(3, Math.ceil(DPR * 2)), px = parseFloat(/([\d.]+)px/.exec(font)[1]);
+    ctx.font = font; if (HAS_LS) ctx.letterSpacing = ls + 'px';
+    const tw = ctx.measureText(text).width - (HAS_LS ? ls : 0); // the spacing after the last letter is not part of it
+    if (HAS_LS) ctx.letterSpacing = '0px';
+    const w = Math.ceil(tw) + 8, h = Math.ceil(px * 1.5) + 6, c = document.createElement('canvas');
+    c.width = w * S; c.height = h * S;
+    const g = c.getContext('2d');
+    g.scale(S, S); g.font = font; if (HAS_LS) g.letterSpacing = ls + 'px';
+    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; // a white edge keeps names clear of the lines
+    g.fillStyle = `rgb(${rgb})`; g.strokeText(text, 4, h / 2); g.fillText(text, 4, h / 2);
+    s = { c, w, h, tw }; SPR.set(key, s);
+    return s;
+  }
+  function say(text, font, rgb, a, x, y, center, ls = 0) { // the name's middle at y; x its left end, or its middle
+    if (a < .01) return 0;
+    const s = sprite(text, font, rgb, ls);
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(s.c, (center ? x - s.tw / 2 : x) - 4, y - s.h / 2, s.w, s.h);
+    return s.tw;
+  }
+  const textW = (text, font, ls = 0) => sprite(text, font, MONO, ls).tw;
+  const GA = new Float32Array(GN), NA = new Float32Array(N), WANT = new Uint8Array(N); // how strongly each group name and neuron name shows, eased
+  let labelsMoving = false;
   const GLB = []; // where each group name sits on screen, for clicking it: [group, x0, y0, x1, y1]
   function drawLabels() {
-    const hasLS = 'letterSpacing' in ctx, zoom = cam.d / fitD, fade = clamp((zoom - .2) / .45, .3, 1);
+    const zoom = cam.d / fitD, fade = clamp((zoom - .2) / .45, .3, 1), k8 = 1 - Math.exp(-frameDt * 8);
     const hits = (b, list) => list.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)';
-    // running skills first, then the names round the selected neuron; a group name under them steps back
+    const ease = (arr, i, to) => { // names come and go over a moment instead of popping
+      const d = to - arr[i];
+      if (Math.abs(d) < .01 || RM || !frameDt) arr[i] = to; else { arr[i] += d * k8; labelsMoving = true; }
+      return arr[i];
+    };
+    labelsMoving = false;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    // skills in use first, then the names round the selected neuron; a group name under them steps back
     const named = new Set(), tags = [], boxes = [], grpBoxes = [];
     if (sel >= 0) nbr.forEach(j => named.add(j));
     for (const i of runBy.keys()) named.add(i);
+    const WHO = `500 11px ${FONT}`;
     for (const i of named) {
       if (i === sel || !PS[i] || PV[i] < .3 || PX[i] < -50 || PX[i] > W + 50 || PY[i] < -20 || PY[i] > H + 20) continue;
       const run = ACT[i] > .5, font = `${run ? 600 : 500} ${run ? 12 : 11}px ${FONT}`;
-      ctx.font = font;
-      const nw = ctx.measureText(nm(i)).width, who = run && runBy.has(i) ? runBy.get(i).join(', ') : '';
-      ctx.font = `500 11px ${FONT}`;
-      const ww = who ? ctx.measureText(who).width + 8 : 0;
+      const nw = textW(nm(i), font), who = run && runBy.has(i) ? runBy.get(i).join(', ') : '';
+      const ww = who ? textW(who, WHO) + 8 : 0;
       tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, who });
     }
-    tags.sort((p, q) => (q.run - p.run) || p.y - q.y); // running first, then top to bottom
+    tags.sort((p, q) => (q.run - p.run) || p.y - q.y); // in use first, then top to bottom
     for (const t of tags) { // a name that would sit on another one moves down below it
       for (let n = 0; n < 4; n++) {
         const o = boxes.find(o => t.x - 2 < o[2] && t.x + t.w + 2 > o[0] && t.y - 8 < o[3] && t.y + 8 > o[1]);
@@ -673,55 +682,52 @@
       boxes.push([t.x - 2, t.y - 8, t.x + t.w + 2, t.y + 8]);
     }
     GLB.length = 0;
+    const G1 = `600 10.5px ${FONT}`, G2 = `500 10px ${FONT}`;
     for (let k = 0; k < GN; k++) { // group names, just above their cluster; a click on one shows just that group
-      if (!gSize[k] || !proj(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], P4)) continue;
+      if (!gSize[k] || !proj(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], P4)) { GA[k] = 0; continue; }
       const lx = P4[0], ly = P4[1] - GR[k] * P4[2] * .9 - 18;
-      if (lx < -220 || lx > W + 220 || ly < -40 || ly > H + 40) continue;
+      if (lx < -220 || lx > W + 220 || ly < -40 || ly > H + 40) { GA[k] = 0; continue; }
       const t1 = glabel(k).toUpperCase(), t2 = plural(gSize[k]);
-      if (hasLS) ctx.letterSpacing = '1.6px';
-      ctx.font = `600 10.5px ${FONT}`;
-      const w1 = ctx.measureText(t1).width;
-      if (hasLS) ctx.letterSpacing = '0px';
-      ctx.font = `500 10px ${FONT}`;
-      const w = Math.max(w1, ctx.measureText(t2).width), box = [lx - w / 2 - 3, ly - 15, lx + w / 2 + 3, ly + 14];
+      const w = Math.max(textW(t1, G1, 1.6), textW(t2, G2)), box = [lx - w / 2 - 3, ly - 15, lx + w / 2 + 3, ly + 14];
       const lit = k === hovGroup || k === focusGroup;
       let a = fade * (.55 + .45 * P4[3]);
       if (focusGroup >= 0 && focusGroup !== k) a *= .3;
       if (sel >= 0) a *= .45;
       if (hits(box, boxes)) a *= .35;
       if (lit) a = 1;
+      a = ease(GA, k, a);
       if (a > .3) grpBoxes.push(box); // a faint group name does not keep neuron names away
       if (a > .2) GLB.push([k, box[0], box[1], box[2], box[3]]);
-      ctx.textAlign = 'center';
-      if (hasLS) ctx.letterSpacing = '1.6px';
-      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = lit ? `rgb(${MONO})` : `rgba(74,82,94,${(.92 * a).toFixed(3)})`;
-      say(t1, lx, ly - 7);
-      if (hasLS) ctx.letterSpacing = '0px';
-      ctx.font = `500 10px ${FONT}`; ctx.fillStyle = `rgba(120,127,138,${(.92 * a).toFixed(3)})`;
-      say(t2, lx, ly + 7);
+      say(t1, G1, lit ? MONO : '74,82,94', lit ? a : .92 * a, lx, ly - 7, true, 1.6);
+      say(t2, G2, '120,127,138', .92 * a, lx, ly + 7, true);
     }
-    ctx.textAlign = 'left';
     for (const t of tags) {
-      ctx.font = t.font; ctx.fillStyle = t.run ? `rgb(${MONO})` : 'rgba(96,103,114,.92)';
-      say(nm(t.i), t.x, t.y);
-      if (t.who) { ctx.font = `500 11px ${FONT}`; ctx.fillStyle = 'rgba(96,103,114,.95)'; say(t.who, t.x + t.nw + 8, t.y); }
+      say(nm(t.i), t.font, t.run ? MONO : '96,103,114', t.run ? 1 : .92, t.x, t.y);
+      if (t.who) say(t.who, WHO, '96,103,114', .95, t.x + t.nw + 8, t.y);
     }
+    const NF = `500 10.5px ${FONT}`, want = WANT;
+    want.fill(0);
     if (zoom < .62) { // flown in: name the nearest busy neurons that have room
       const cand = [];
       for (let i = 0; i < N; i++) {
         if (PS[i] && PF[i] > .4 && PV[i] > .6 && !named.has(i) && i !== sel && isOn(i) && PX[i] > 0 && PX[i] < W - 40 && PY[i] > 10 && PY[i] < H - 10) cand.push(i);
       }
-      cand.sort((a, b) => PS[b] * (3 + Math.sqrt(deg[b])) - PS[a] * (3 + Math.sqrt(deg[a])));
-      ctx.font = `500 10.5px ${FONT}`;
+      cand.sort((a, b) => (NA[b] > .5) - (NA[a] > .5) || PS[b] * (3 + Math.sqrt(deg[b])) - PS[a] * (3 + Math.sqrt(deg[a]))); // names already up keep their place
       const taken = boxes.concat(grpBoxes);
       let n = 0;
       for (const i of cand) {
         if (n >= 110) break;
         const x = PX[i] + 8, y = PY[i], b = [x - 2, y - 7, x + LW[i] + 2, y + 7];
         if (hits(b, taken)) continue;
-        taken.push(b); ctx.fillStyle = `rgba(110,117,128,${(.9 * PF[i] * PV[i]).toFixed(3)})`; say(nm(i), x, y); n++;
+        taken.push(b); want[i] = 1; n++;
       }
     }
+    for (let i = 0; i < N; i++) {
+      if (!want[i] && !NA[i]) continue;
+      const a = ease(NA, i, want[i] && PS[i] ? 1 : 0);
+      if (a > .01 && PS[i]) say(nm(i), NF, '110,117,128', .9 * PF[i] * PV[i] * a, PX[i] + 8, PY[i]);
+    }
+    ctx.globalAlpha = 1;
   }
   function placeCard() {
     if (sel < 0 || card.hidden) return;
@@ -731,12 +737,12 @@
     if (x + cardW > W - 16) x = x0 - cardW - 26;
     if (y < 72) y = y0 + 26;
     x = clamp(x, 16, Math.max(16, W - cardW - 16)); y = clamp(y, 72, Math.max(72, H - cardH - 16));
-    card.style.transform = `translate(${x | 0}px, ${y | 0}px)`;
+    card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`; // whole pixels would step behind the dot
   }
   function placeTip() {
     if (hov < 0 || tip.hidden) return;
     if (drag || !PS[hov]) { hideTip(); return; }
-    tip.style.transform = `translate(${PX[hov] | 0}px, ${PY[hov] | 0}px) translate(-50%, calc(-100% - 12px))`;
+    tip.style.transform = `translate(${PX[hov].toFixed(2)}px, ${PY[hov].toFixed(2)}px) translate(-50%, calc(-100% - 12px))`;
   }
   function hideTip() { tip.hidden = true; hov = -1; cv.classList.remove('hot'); }
 
@@ -747,6 +753,30 @@
   const runBy = new Map(); // a running skill -> the names of the sessions using it
   const threads = new Map(); // 'a>b' -> {a, b, live}: a session's skills in the order it took them up
   const ripples = [], signals = [];
+  // Like neurons: each step a working session takes (a tool call) fires the skills it has taken up, and impulses run
+  // out along their links to the skills closest to them, which darken for a moment as one arrives. No step, no impulse.
+  const SPK = new Float32Array(N); // a moment's charge where an impulse arrived, fading by itself
+  const impulses = []; // {k, from, to, t0, dur}: one runs along link k
+  const strong = adj.map(a => a.slice().sort((p, q) => links[q[1]][2] - links[p[1]][2])); // a skill's links, closest first
+  const activeOf = s => { // the skills a session has taken up, the latest first
+    const seen = new Set(), out = [];
+    const all = [...(s.loaded || []), ...(s.skills || [])].sort((p, q) => (q.t || 0) - (p.t || 0));
+    for (const k of all) { const i = skillIndex(k.name); if (i >= 0 && !seen.has(i)) { seen.add(i); out.push(i); } }
+    return out;
+  };
+  function fire(own) {
+    if (RM || !own.length) return;
+    const t = performance.now();
+    let budget = 8;
+    own.slice(0, 6).forEach((i, n) => {
+      ripple(i, false, n * 90);
+      for (const [j, k] of strong[i].slice(0, n ? 1 : 4)) {
+        if (budget-- <= 0) return;
+        impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400) });
+      }
+    });
+    dirty = true;
+  }
   const LIVE = D.live || { port: 8742 };
   let sessions = [], feed = 'off', jumping = false;
   const skillIndex = name => { // a 'plugin:skill' name counts as the skill when the network has it
@@ -765,7 +795,13 @@
     for (const [key, th] of threads) if (!th.live && Math.min(ACT[th.a], ACT[th.b]) < .02) threads.delete(key);
     for (let q = ripples.length - 1; q >= 0; q--) if (now - ripples[q].t0 >= ripples[q].dur) ripples.splice(q, 1);
     for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
-    return busy || ripples.length > 0 || signals.length > 0;
+    for (let q = impulses.length - 1; q >= 0; q--) {
+      const m = impulses[q];
+      if (now - m.t0 >= m.dur) { SPK[m.to] = Math.min(1, SPK[m.to] + .85); impulses.splice(q, 1); }
+    }
+    const fade = Math.exp(-dt / .7);
+    for (let i = 0; i < N; i++) if (SPK[i]) { busy = true; SPK[i] = SPK[i] < .01 ? 0 : SPK[i] * fade; }
+    return busy || ripples.length > 0 || signals.length > 0 || impulses.length > 0;
   }
   function ripple(i, big, delay = 0) {
     if (i < 0 || RM) return;
@@ -780,8 +816,8 @@
     RUN.fill(0); runBy.clear();
     for (const th of threads.values()) th.live = false;
     for (const s of sessions) {
-      const chain = [];
-      for (const k of s.skills || []) { k.i = skillIndex(k.name); if (k.i >= 0 && !chain.includes(k.i)) chain.push(k.i); }
+      const chain = []; // in the order the session took them up
+      for (const k of [...(s.loaded || []), ...(s.skills || [])]) { k.i = skillIndex(k.name); if (k.i >= 0 && !chain.includes(k.i)) chain.push(k.i); }
       if (!s.busy) continue;
       for (const i of chain) { RUN[i] = 1; if (!runBy.has(i)) runBy.set(i, []); runBy.get(i).push(s.name); }
       for (let q = 1; q < chain.length; q++) threads.set(chain[q - 1] + '>' + chain[q], { a: chain[q - 1], b: chain[q], live: true });
@@ -791,16 +827,16 @@
     dirty = true;
   }
   function onAct(a) { // the moment something happens; the state that follows says what runs
-    const s = sessions.find(x => x.id === a.sid), own = s ? (s.skills || []).map(k => skillIndex(k.name)).filter(j => j >= 0) : [];
+    const s = sessions.find(x => x.id === a.sid), own = s ? activeOf(s) : [];
     if (a.type === 'skill') {
       const i = skillIndex(a.skill);
       if (i < 0) return;
       const before = a.again ? [] : own.filter(j => j !== i);
       if (before.length && !RM) { // moving on from the skill before: a signal runs across, then the new one takes it up
-        signals.push({ a: before[before.length - 1], b: i, t0: performance.now(), dur: 1100 });
+        signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100 });
         ripple(i, true, 1000);
       } else ripple(i, !a.again);
-    } else if (a.type === 'tool' && s && s.busy && own.length && !a.skill) ripple(own[own.length - 1], false); // work done in it
+    } else if (a.type === 'tool' && s && s.busy && !a.skill) fire(own); // a step of work: its skills fire
     dirty = true;
   }
   const el = (tag, cls, text) => {
@@ -844,30 +880,36 @@
     for (const s of sessions) {
       const li = el('li', 'sx' + (s.busy ? ' busy' : '')), dot = el('span', 'dot');
       dot.setAttribute('aria-hidden', 'true');
-      li.append(dot, el('span', 'nm', s.name), el('span', 'st num', `${STATUS[s.status] || (s.busy ? 'Working' : 'Idle')} · ${ago(s.since || s.last)}`));
+      const st = el('span', 'st num', s.cloud ? `Cloud · ${ago(s.last)}` : `${STATUS[s.status] || (s.busy ? 'Working' : 'Idle')} · ${ago(s.since || s.last)}`);
+      if (s.cloud) st.title = `Its latest message came in ${ago(s.last) === 'just now' ? 'just now' : ago(s.last) + ' ago'}`;
+      li.append(dot, el('span', 'nm', s.name), st);
       if (s.busy) { // what it is doing this moment
         const d = el('span', 'doing');
-        if (s.tool) {
+        if (s.cloud) d.append(el('span', 'what', 'Runs in the cloud: its steps are not on this machine'));
+        else if (s.tool) {
           d.append(el('span', 'tool', s.tool.name));
           if (s.tool.detail) d.append(el('span', 'what', s.tool.detail));
           d.title = s.tool.name + (s.tool.detail ? ' · ' + s.tool.detail : '');
         } else d.append(el('span', 'what', 'Thinking…'));
         li.append(d);
       }
-      const used = s.skills || [];
-      if (used.length) { // the skills of its turn: ink while it works, grey once the turn is over
+      const used = [], seenK = new Set(); // every skill it has taken up: they stay in its context, so they work with it
+      for (const k of [...(s.loaded || []), ...(s.skills || [])]) {
+        const key = String(k.name).toLowerCase();
+        if (!seenK.has(key)) { seenK.add(key); used.push(k); }
+      }
+      if (used.length) {
         const chips = el('span', 'chips');
-        if (!s.busy) chips.append(el('span', 'lbl', 'Last turn'));
         for (const k of used) {
-          const how = (VIA[k.via] || '') + (k.n > 1 ? ` · ${k.n} times` : '');
-          if (k.i >= 0) chips.append(skillChip(k.i, s.busy, (s.busy ? 'Running: ' : 'Used: ') + how));
+          const how = VIA[k.via] || '';
+          if (k.i >= 0) chips.append(skillChip(k.i, s.busy, 'In use: ' + how));
           else { const b = el('button', 'chip', k.name); b.type = 'button'; b.disabled = true; b.title = 'Not in the network'; chips.append(b); }
         }
         li.append(chips);
       }
       ul.append(li);
     }
-    if (feed === 'on' && !n) note.textContent = 'No Claude Code session on this machine.';
+    if (feed === 'on' && !n) note.textContent = 'No session is working right now.';
     else if (feed === 'lost' || feed === 'off') {
       const url = `http://127.0.0.1:${LIVE.port}/`, a = el('a', '', url);
       a.href = url;
@@ -884,11 +926,11 @@
     const r = $('cRun'), who = runBy.get(i);
     r.hidden = feed !== 'on';
     r.classList.toggle('on', !!who);
-    $('cRunText').textContent = who ? `Running in ${who.join(', ')}` : 'Not running';
+    $('cRunText').textContent = who ? `In use in ${who.join(', ')}` : 'Not in use';
   }
   function setFeed(f) {
     feed = f;
-    if (f !== 'on') { sessions = []; RUN.fill(0); runBy.clear(); for (const th of threads.values()) th.live = false; }
+    if (f !== 'on') { sessions = []; RUN.fill(0); runBy.clear(); impulses.length = 0; for (const th of threads.values()) th.live = false; }
     renderSessions();
     if (sel >= 0) { renderRun(sel); renderRel(sel); measureCard(); }
     dirty = true;
@@ -1023,11 +1065,11 @@
     }
     return moving;
   }
-  let last = 0;
+  let last = 0, frameDt = 0;
   function frame(now) {
-    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
     const moving = stepCam(dt), busy = stepLive(dt, now);
-    if (moving || busy || dirty) { draw(now); dirty = false; }
+    if (moving || busy || dirty) { draw(now); dirty = labelsMoving; } // names still fading in or out want more frames
     requestAnimationFrame(frame);
   }
 
@@ -1043,7 +1085,7 @@
     }
     return best;
   }
-  function touched() { dirty = true; $('hint').style.opacity = '0'; }
+  function touched() { dirty = true; }
   function pickGroup(mx, my) { // a group name drawn over the network, with a little room round it
     for (let n = GLB.length - 1; n >= 0; n--) {
       const b = GLB[n];
@@ -1064,8 +1106,16 @@
   const ptrs = new Map();
   let tap = { t: -1e9, x: 0, y: 0 };
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no auto-scroll on the middle button
+  let rtap = { t: 0, x: 0, y: 0 };
   cv.addEventListener('pointerdown', e => {
     if (!ready) return;
+    if (e.button === 2) { // the right button only does one thing: pressed twice, the view goes back to the start
+      const now = performance.now(), again = now - rtap.t < 450 && Math.hypot(e.clientX - rtap.x, e.clientY - rtap.y) < 14;
+      rtap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+      if (again) { resetView(); touched(); }
+      return;
+    }
     cv.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 2) { // two fingers: pinch to zoom, move together to slide
@@ -1076,7 +1126,9 @@
       return;
     }
     // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
-    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: e.button === 2 || e.shiftKey };
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: e.shiftKey && !e.ctrlKey, zoom: e.ctrlKey,
+      still: e.pointerType === 'mouse' && e.button === 0 };
+    // as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks
     touched();
   });
   cv.addEventListener('pointermove', e => {
@@ -1092,15 +1144,17 @@
       return;
     }
     if (!drag) { hover(e.clientX, e.clientY); return; }
+    if (drag.still) return; // a left-button press is a click, however the mouse moves
     const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { // the hand takes over
       drag.moved = true; cv.classList.add('drag'); hideTip();
-      if (drag.pan) { fly = null; zoomTo = null; } else freePitch(); // a flight keeps closing in while you turn
+      if (drag.pan || drag.zoom) { fly = null; zoomTo = null; } else freePitch(); // a flight keeps closing in while you turn
       wy = wp = 0;
     }
     if (!drag.moved) return;
     const now = performance.now(), dtm = Math.max(8, now - drag.t) / 1000;
     if (drag.pan) { setView(); panBy(dx, dy); }
+    else if (drag.zoom) zoomCenter(Math.exp(-dy * .008)); // up closes in, down pulls back
     else {
       cam.yaw += dx * ROT; cam.pitch = clamp(cam.pitch + dy * ROT, -PMAX, PMAX);
       wy = dx * ROT / dtm; wp = dy * ROT / dtm;
@@ -1114,7 +1168,7 @@
     if (!drag) return;
     const d = drag; drag = null; cv.classList.remove('drag');
     if (!d.moved) {
-      if (d.pan) return;
+      if (d.pan || d.zoom) return;
       const now = performance.now(), again = now - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14;
       tap = { t: now, x: e.clientX, y: e.clientY };
       if (again) return; // the second click of a double-click: the first one is already flying there
@@ -1122,7 +1176,7 @@
       if (g >= 0) setFocusGroup(focusGroup === g ? -1 : g, focusGroup !== g); // a group name: that group alone, or all again
       else if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
       else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
-    } else if (d.pan || performance.now() - d.t > 90) wy = wp = 0; // let go after a pause: no glide
+    } else if (d.pan || d.zoom || performance.now() - d.t > 90) wy = wp = 0; // let go after a pause: no glide
     else if (Math.abs(wy) > 1.2) spinDir = Math.sign(wy); // a flick also sets which way it keeps turning
     touched();
   };
@@ -1198,13 +1252,8 @@
     select(-1); setFocusGroup(-1, false);
     flyTo(0, 0, 0, fitD, PITCH0); touched();
   }
-  const ICON_PAUSE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>';
-  const ICON_PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 1.8v8.4c0 .5.5.8.9.5l6.5-4.2c.4-.3.4-.8 0-1.1L4.3 1.3c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>';
   function setLive(on) {
-    live = on;
-    const b = $('zLive');
-    b.innerHTML = on ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Stop turning (Space)' : 'Turn again (Space)';
+    live = on; // Space stops and starts the slow turn
     dirty = true;
   }
 
@@ -1288,10 +1337,6 @@
   });
   $('cLang').addEventListener('click', () => { showVi = !showVi; if (sel >= 0) { renderDesc(sel); fitDesc(); measureCard(); } });
   $('fcClear').addEventListener('click', () => { setFocusGroup(-1, false); touched(); });
-  $('zIn').addEventListener('click', () => zoomCenter(1.35));
-  $('zOut').addEventListener('click', () => zoomCenter(1 / 1.35));
-  $('zReset').addEventListener('click', resetView);
-  $('zLive').addEventListener('click', () => setLive(!live));
   addEventListener('keydown', e => {
     const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'Escape') {
@@ -1325,12 +1370,11 @@
     if (k >= 0) setFocusGroup(k, false);
     const i = v.sel ? byName.get(String(v.sel).toLowerCase()) : undefined;
     if (i !== undefined) select(i, true);
-    $('hint').style.opacity = '0';
   }
   function init() {
     try {
       if (!loadLayout()) { layout(); saveLayout(); }
-      measure(); buildLinks(); turnDendrites();
+      measure(); buildLinks();
       cam.d = fitD;
       ctx.font = `500 10.5px ${FONT}`;
       for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;

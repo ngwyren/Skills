@@ -43,10 +43,15 @@ SUB_EVERY = 2000          # ms between looks for new subagent transcripts
 APP_EVERY = 2000          # ms between looks at the desktop app's list of sessions
 RECENT = 6 * 3600 * 1000  # with no session list: transcripts written in the last 6 hours stand for open sessions
 QUIET = 90 * 1000         # with no session list: a session that wrote nothing for this long is not working
-SHOWN = 12                # sessions sent to the page, working ones first
+CLOUD_QUIET = 180 * 1000  # a cloud session whose latest message came in longer ago than this is not shown as running
+SHOWN = 12                # sessions sent to the page
 FILE_TOOLS = {'Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
 SKILL_DIR = re.compile(r'[\\/]skills[\\/]([^\\/]+)[\\/]', re.I)
 COMMAND = re.compile(r'<command-name>/?([^<\s]+)</command-name>')
+# the same three ways of taking up a skill, found in the raw lines of a transcript that is too long to read line by line
+H_CALL = re.compile(rb'"name":"Skill","input":\{"(?:skill|command)":"([^"\\]+)"')
+H_CMD = re.compile(rb'<command-name>/?([^<\s]+)</command-name>')
+H_FILE = re.compile(rb'"(?:file_path|notebook_path)":"([^"]+)"')
 LOG = os.path.join(tempfile.gettempdir(), 'skill-live.log')
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never send loopback calls through a proxy
 
@@ -168,6 +173,53 @@ class Tracker:
         self.retry = self.sub_next = 0
         self.title, self.turn, self.ended, self.last = '', 0, True, 0
         self.skills, self.pending, self.tools = [], OrderedDict(), 0
+        self.loaded, self.history = OrderedDict(), None  # skills taken up since the session began: they stay in its context
+
+    def scan(self, path, end):
+        """The skills taken up in the part of a long transcript that is not read line by line (runs in a thread)."""
+        found = OrderedDict()
+
+        def add(name, via):
+            key = name.lower()
+            if key in found:
+                found[key]['n'] += 1
+            else:
+                found[key] = {'name': name, 'via': via, 'n': 1, 't': 0}
+        try:
+            with open(path, 'rb') as f:
+                pos, carry = 0, b''
+                while pos < end:
+                    chunk = f.read(min(8 << 20, end - pos))
+                    if not chunk:
+                        break
+                    pos += len(chunk)
+                    data = carry + chunk
+                    cut = len(data) if pos >= end else data.rfind(b'\n') + 1
+                    part, carry = data[:cut], data[cut:]
+                    hits = [(m.start(), m.group(1).decode('utf-8', 'replace'), 'Skill') for m in H_CALL.finditer(part)]
+                    for m in H_CMD.finditer(part):
+                        name = m.group(1).decode('utf-8', 'replace')
+                        if name.lower() in self.feed.names:
+                            hits.append((m.start(), name, '/'))
+                    for m in H_FILE.finditer(part):
+                        d = SKILL_DIR.search(m.group(1).decode('utf-8', 'replace').replace('\\\\', '\\'))
+                        if d and d.group(1).lower() in self.feed.names:
+                            hits.append((m.start(), d.group(1), 'file'))
+                    for _, name, via in sorted(hits):
+                        add(name, via)
+        except OSError:
+            return
+        self.history = found
+
+    def active(self):
+        """Every skill the session has taken up, the earlier part of a long transcript included, oldest first."""
+        out = OrderedDict((k, dict(v)) for k, v in (self.history or {}).items())
+        for k, v in self.loaded.items():
+            if k in out:
+                out[k].update(n=out[k]['n'] + v['n'], t=v['t'], via=v['via'])
+            else:
+                out[k] = dict(v)
+        return [out[k] for k in out]
 
     def emit(self, ev):
         if ev['t'] >= self.born - 2000:  # what happened before the watch began is state, not news
@@ -184,6 +236,8 @@ class Tracker:
             self.path = max(hits, key=os.path.getmtime)
             size = os.path.getsize(self.path)
             self.main = [max(0, size - TAIL), b'', size > TAIL]  # offset, unfinished line, skip the first (cut) line
+            if size > TAIL:
+                threading.Thread(target=self.scan, args=(self.path, size - TAIL), daemon=True).start()
         self.pull(self.path, self.main)
         if now >= self.sub_next:  # subagents write transcripts of their own
             first, self.sub_next = not self.sub_next, now + SUB_EVERY
@@ -295,6 +349,12 @@ class Tracker:
 
     def use(self, skill, ts, via, sub):
         key = skill.lower()
+        if not sub:  # a subagent's skills end with the subagent; the session's own stay in its context
+            hit = self.loaded.get(key)
+            if hit:
+                hit.update(n=hit['n'] + 1, t=ts, via=via)
+            else:
+                self.loaded[key] = {'name': skill, 'via': via, 'n': 1, 't': ts}
         for s in self.skills:
             if s['key'] == key:
                 s['n'] += 1
@@ -311,7 +371,8 @@ class Tracker:
         return {'id': self.sid, 'name': name, 'busy': busy, 'status': status or ('busy' if busy else 'idle'),
                 'since': self.reg.get('statusUpdatedAt') or self.last, 'last': self.last, 'turn': self.turn,
                 'tool': next(reversed(self.pending.values())) if busy and self.pending else None, 'tools': self.tools,
-                'skills': [{k: s[k] for k in ('name', 'via', 'sub', 'n', 't')} for s in self.skills]}
+                'skills': [{k: s[k] for k in ('name', 'via', 'sub', 'n', 't')} for s in self.skills],
+                'loaded': self.active()}
 
 
 class Registry:
@@ -423,6 +484,176 @@ class AppList:
         return out
 
 
+def varint(b, i):
+    r = s = 0
+    while True:
+        c = b[i]
+        i += 1
+        r |= (c & 0x7f) << s
+        s += 7
+        if c < 0x80:
+            return r, i
+
+
+def unsnappy(b):
+    """Snappy, the compression LevelDB uses for its table blocks."""
+    n, i = varint(b, 0)
+    out = bytearray()
+    while i < len(b):
+        t = b[i]
+        i += 1
+        if t & 3 == 0:  # literal
+            ln = t >> 2
+            if ln >= 60:
+                ln, i = int.from_bytes(b[i:i + ln - 59], 'little'), i + ln - 59
+            out += b[i:i + ln + 1]
+            i += ln + 1
+            continue
+        if t & 3 == 1:
+            ln, off, i = ((t >> 2) & 7) + 4, ((t >> 5) << 8) | b[i], i + 1
+        elif t & 3 == 2:
+            ln, off, i = (t >> 2) + 1, int.from_bytes(b[i:i + 2], 'little'), i + 2
+        else:
+            ln, off, i = (t >> 2) + 1, int.from_bytes(b[i:i + 4], 'little'), i + 4
+        if not 0 < off <= len(out):
+            raise ValueError('bad snappy data')
+        start = len(out) - off
+        if off >= ln:
+            out += out[start:start + ln]
+        else:
+            for j in range(ln):
+                out.append(out[start + j])
+    if len(out) != n:
+        raise ValueError('bad snappy length')
+    return bytes(out)
+
+
+def ldb_log(data):
+    """(key, sequence, value or None) for every write in a LevelDB log file."""
+    recs, buf = [], b''
+    for blk in range(0, len(data), 32768):
+        b, i = data[blk:blk + 32768], 0
+        while i + 7 <= len(b):
+            ln, typ = int.from_bytes(b[i + 4:i + 6], 'little'), b[i + 6]
+            if typ == 0 and ln == 0:
+                break
+            frag, i = b[i + 7:i + 7 + ln], i + 7 + ln
+            if typ == 1:
+                recs.append(frag)
+            elif typ == 2:
+                buf = frag
+            elif typ == 3:
+                buf += frag
+            elif typ == 4:
+                recs.append(buf + frag)
+    for rec in recs:
+        try:
+            seq, n, i = int.from_bytes(rec[:8], 'little'), int.from_bytes(rec[8:12], 'little'), 12
+            for k in range(n):
+                tag = rec[i]
+                kl, i = varint(rec, i + 1)
+                key, i = rec[i:i + kl], i + kl
+                val = None
+                if tag == 1:
+                    vl, i = varint(rec, i)
+                    val, i = rec[i:i + vl], i + vl
+                yield key, seq + k, val
+        except (IndexError, ValueError):  # the last write may still be on its way to the disk
+            continue
+
+
+def ldb_table(data):
+    """(key, sequence, value or None) for every entry in a LevelDB table file."""
+    if len(data) < 48 or data[-8:] != b'\x57\xfb\x80\x8b\x24\x75\x47\xdb':
+        return
+
+    def block(off, size):
+        raw = data[off:off + size]
+        return unsnappy(raw) if data[off + size] == 1 else raw
+
+    def entries(b):
+        end, i, key = len(b) - 4 - 4 * int.from_bytes(b[-4:], 'little'), 0, b''
+        while i < end:
+            shared, i = varint(b, i)
+            own, i = varint(b, i)
+            vl, i = varint(b, i)
+            key, i = key[:shared] + b[i:i + own], i + own
+            yield key, b[i:i + vl]
+            i += vl
+    _, i = varint(data, len(data) - 48)
+    _, i = varint(data, i)
+    io, i = varint(data, i)
+    isz, i = varint(data, i)
+    for _, h in entries(block(io, isz)):
+        bo, j = varint(h, 0)
+        bs, j = varint(h, j)
+        for k, v in entries(block(bo, bs)):
+            trail = int.from_bytes(k[-8:], 'little')
+            yield k[:-8], trail >> 8, (v if trail & 0xff == 1 else None)
+
+
+class CloudList:
+    """Cloud sessions, which keep nothing on this machine but a few notes in the desktop app's web storage (a LevelDB
+    folder): when each session's latest message came in, and the titles of the sessions the app went to."""
+    PREFIX = b'_https://claude.ai\x00\x01'
+    KEYS = (b'epitaxy:code-session-durability:v1', b'cmdk-navigation-history:')
+
+    def __init__(self, base):
+        self.dir = os.path.join(base, 'Local Storage', 'leveldb') if base else None
+        self.cache, self.titles, self.scan = {}, {}, (-APP_EVERY, [])
+
+    @staticmethod
+    def text(v):
+        return v[1:].decode('utf-16-le' if v[:1] == b'\x00' else 'latin-1')
+
+    def read(self, now):
+        """[{'id', 'title', 'last'}]: every cloud session the app has heard from, with when it last did."""
+        if not self.dir or now - self.scan[0] < APP_EVERY:
+            return self.scan[1]
+        latest, seen = {}, set()
+        for p in glob.glob(os.path.join(glob.escape(self.dir), '*.ldb')) + glob.glob(os.path.join(glob.escape(self.dir), '*.log')):
+            seen.add(p)
+            try:
+                st = os.stat(p)
+                key, old = (st.st_mtime_ns, st.st_size), self.cache.get(p)
+                if not old or old[0] != key:
+                    with open(p, 'rb') as f:
+                        data = f.read()
+                    rows = ldb_log(data) if p.endswith('.log') else ldb_table(data)
+                    self.cache[p] = (key, [r for r in rows if r[0].startswith(self.PREFIX)
+                                           and r[0][len(self.PREFIX):].startswith(self.KEYS)])
+            except (OSError, ValueError, IndexError):  # being written or compacted: keep what it said before
+                if p not in self.cache:
+                    continue
+            for k, seq, v in self.cache[p][1]:
+                if k not in latest or seq > latest[k][0]:
+                    latest[k] = (seq, v)
+        for p in [p for p in self.cache if p not in seen]:
+            del self.cache[p]
+        heard = {}
+        for k, (_, v) in latest.items():
+            if v is None:
+                continue
+            try:
+                j = json.loads(self.text(v))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if k.endswith(self.KEYS[0]) and isinstance(j, dict):
+                heard = j
+            elif isinstance(j, list):
+                for e in j:
+                    sid = str(e.get('key') or '').split(':', 1)[-1] if isinstance(e, dict) else ''
+                    if sid.startswith('session_') and isinstance(e.get('title'), str):
+                        self.titles[sid] = e['title']
+        out = []
+        for sid, e in heard.items():
+            at = e.get('at') if isinstance(e, dict) else None
+            if sid.startswith('session_') and isinstance(at, (int, float)) and not isinstance(at, bool):
+                out.append({'id': sid, 'title': self.titles.get(sid, ''), 'last': int(at)})
+        self.scan = (now, out)
+        return out
+
+
 class Hub:
     """Fans the feed out to every open page."""
 
@@ -458,7 +689,7 @@ def sse(event, data):
 
 
 def watch(feed, hub, halt):
-    reg, app, trackers, sent = Registry(feed.claude), AppList(app_dir()), {}, None
+    reg, app, cloud, trackers, sent = Registry(feed.claude), AppList(app_dir()), CloudList(app_dir()), {}, None
     while not halt.is_set():
         try:
             feed.load_names()
@@ -483,16 +714,14 @@ def watch(feed, hub, halt):
             events, feed.events = feed.events, []
             for ev in sorted(events, key=lambda e: e['t']):
                 hub.publish('act', ev)
-            views = [t.view(now) for t in trackers.values()]
-            running = set(open_) | {h for h in (info.get('hostSessionId') for info in open_.values()) if isinstance(h, str)}
-            for s in listed:  # what the app lists with no Claude Code running for it: idle since its last activity
-                if s['app'] in running or s['cli'] in running:
-                    continue
-                views.append({'id': s['cli'] or s['app'], 'name': s['title'] or 'Untitled', 'busy': False,
-                              'status': 'idle', 'since': s['last'], 'last': s['last'], 'turn': 0, 'tool': None,
-                              'tools': 0, 'skills': []})
-            views.sort(key=lambda v: (not v['busy'], -v['last']))
-            views = [v for v in views if v['busy'] or v['last'] or source == 'registry'][:SHOWN]
+            views = [v for v in (t.view(now) for t in trackers.values()) if v['busy']]  # only what is running
+            for c in cloud.read(now):  # a cloud session shows while its messages keep coming in
+                if now - c['last'] < CLOUD_QUIET:
+                    views.append({'id': c['id'], 'name': c['title'] or 'Cloud session', 'busy': True, 'cloud': True,
+                                  'status': 'cloud', 'since': c['last'], 'last': c['last'], 'turn': 0, 'tool': None,
+                                  'tools': 0, 'skills': [], 'loaded': []})
+            views.sort(key=lambda v: v['name'].lower())  # a steady order: rows do not jump as turns come and go
+            views = views[:SHOWN]
             key = json.dumps([views, source, feed.built], sort_keys=True)
             if key != sent:
                 sent = key
