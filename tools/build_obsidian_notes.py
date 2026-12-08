@@ -9,7 +9,8 @@ What it writes:
 - <vault>/Skills/skill-network.html: the same skills as a 3D network of neurons that turns slowly and can be rotated,
   one cluster per group (tools/skill_network.html filled with the data), linked from the index note and opened in a
   browser. Clicking a skill there opens its note in Obsidian. Served by tools/skill_live.py, the page also follows
-  the Claude Code sessions on this machine: skills they are using turn black, the rest stay grey.
+  the Claude Code sessions on this machine: skills they are using turn black, the rest stay grey. The page is in
+  English; an opened skill's description shows in Vietnamese, from tools/skills_vi.json.
 - The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
   (switched on in appearance.json): black sky, electric-blue links, blue skill nodes and white group notes.
   --group-colours gives each group its own colour instead.
@@ -23,6 +24,7 @@ A skill whose adding commit is not known to group_of() lands in the "Khác" grou
 """
 import collections
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -86,6 +88,8 @@ GROUPS = [
 ]
 # Colours: a palette checked for colour-blind and normal-vision separation on the dark background, in a fixed order.
 G = {g[0]: dict(slug=g[1], color=g[2], url=g[3], label=g[4], desc=g[5]) for g in GROUPS}
+# The network page is in English: there the two groups with Vietnamese names get English ones (the notes keep theirs).
+PAGE_NAME = {'Tự viết': ('Own', 'written for this repo'), 'Khác': ('Other', 'not sorted into a group yet')}
 
 CAVEMAN = set('caveman ultracave megacave caveman-help caveman-commit caveman-review caveman-explore '
               'investigate-first surgical-patch safe-refactor lean-build migration verify-and-stop'.split())
@@ -372,8 +376,8 @@ root = ['---', 'tags:', '  - nhom-skill', '---', '# Tất cả skill', '',
         '## Xem dạng mạng', '',
         f'- **Mạng nơ-ron skill 3D:** [mở skill-network.html]({PAGE_URL}) (mở bằng trình duyệt). Mỗi skill là một nơ-ron, '
         'skill cùng nhóm tụ thành một cụm, đường mảnh nối các skill gần nghĩa. Mạng luôn tự quay chậm; kéo để xoay, cuộn để '
-        'phóng to, bấm một nơ-ron để bay tới gần, xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để xem đường '
-        'truyền nối chúng.',
+        'phóng to, bấm một nơ-ron để bay tới gần, đọc mô tả tiếng Việt của nó và mở lại ghi chú ở đây; bấm tên một nhóm '
+        'để chỉ xem nhóm đó. Chữ trên trang là tiếng Anh, riêng mô tả skill là tiếng Việt.',
         f'- **Theo dõi các phiên Claude:** khi server `tools/skill_live.py` chạy, trang ở [{LIVE_URL}]({LIVE_URL}) cho thấy '
         'phiên nào đang làm việc: skill mà một phiên đang dùng có màu đen, skill không chạy màu xám. Mở trang từ file cũng '
         f'tự chuyển sang đó. Bật server: `{LIVE_CMD}`',
@@ -404,13 +408,30 @@ for i in range(N):
             shared = vecs[a].keys() & vecs[b].keys()
             sim = sum(vecs[a][t] ** 2 for t in shared) / (norms[a] * norms[b])
             pairs[a, b] = [a, b, round(100 * sim), ', '.join(sorted(shared, key=lambda t: (-idf[t], t))[:3])]
+# Vietnamese descriptions, kept in tools/skills_vi.json as {skill: {"en": key of the English it was made from, "vi": text}}.
+# One made from an older English description is left out until it is redone, and the page shows the English.
+VI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skills_vi.json')
+en_key = lambda text: hashlib.sha1(text.encode('utf-8')).hexdigest()[:12]
+try:
+    with open(VI_FILE, encoding='utf-8') as f:
+        VI = json.load(f)
+except (OSError, ValueError):
+    VI = {}
+vi = {s['name']: VI[s['name']]['vi'] for s in skills if isinstance(VI.get(s['name']), dict)
+      and VI[s['name']].get('en') == en_key(s['desc']) and VI[s['name']].get('vi')}
 net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL,
        'live': {'port': LIVE_PORT, 'cmd': LIVE_CMD},
-       'groups': [{'name': n, 'color': '#' + G[n]['color'].lower(), 'source': G[n]['label']} for n in order],
-       'nodes': [[s['name'], gi[s['group']], s['desc']] for s in skills],
+       'groups': [{'name': n, 'label': PAGE_NAME[n][0] if n in PAGE_NAME else n, 'color': '#' + G[n]['color'].lower(),
+                   'source': PAGE_NAME[n][1] if n in PAGE_NAME else G[n]['label']} for n in order],
+       'nodes': [[s['name'], gi[s['group']], s['desc'], vi.get(s['name'], '')] for s in skills],
        'links': sorted(pairs.values())}
 SLOT = '/*__SKILL_DATA__*/null'
 page = open(TEMPLATE, encoding='utf-8').read() if os.path.exists(TEMPLATE) else ''
+# a stamp of this build: a page that tools/skill_live.py serves reloads itself when the stamp changes
+net['built'] = hashlib.sha1((page + json.dumps(net, ensure_ascii=False, sort_keys=True)).encode('utf-8')).hexdigest()[:12]
+untranslated = [s['name'] for s in skills if s['name'] not in vi]
+print(f'Vietnamese descriptions: {len(vi)}/{N}' + (f" (none yet for {', '.join(untranslated[:8])}"
+      f"{', …' if len(untranslated) > 8 else ''}: add them to tools/skills_vi.json)" if untranslated else ''))
 if SLOT in page:
     write(PAGE, page.replace(SLOT, json.dumps(net, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')))
 else:

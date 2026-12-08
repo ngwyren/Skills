@@ -10,6 +10,8 @@ follows the sessions: a skill that a working session is using turns black, and a
 each one is doing. Everything comes from files Claude Code keeps on this machine, and is only read:
 
 - <claude dir>/sessions/<pid>.json: one per running session, with the session's id and name and whether it is busy.
+- <Claude app data>/claude-code-sessions/<account>/<org>/local_*.json: the desktop app's own list of its sessions,
+  for their titles and for the ones it lists with no Claude Code running for them right now (shown as idle).
 - <claude dir>/projects/<project>/<session id>.jsonl: the session's transcript, and <session id>/subagents/*.jsonl
   for its subagents. A skill is in use from the moment the session calls it (the Skill tool, /name, or reading or
   editing a file in the skill's folder) until the session's turn ends.
@@ -38,6 +40,7 @@ PORT = 8742
 TAIL = 16 << 20           # how much of a transcript is read when a session is first seen
 POLL = .3                 # seconds between looks at the files
 SUB_EVERY = 2000          # ms between looks for new subagent transcripts
+APP_EVERY = 2000          # ms between looks at the desktop app's list of sessions
 RECENT = 6 * 3600 * 1000  # with no session list: transcripts written in the last 6 hours stand for open sessions
 QUIET = 90 * 1000         # with no session list: a session that wrote nothing for this long is not working
 SHOWN = 12                # sessions sent to the page, working ones first
@@ -136,7 +139,7 @@ class Feed:
     def __init__(self, claude, page):
         self.claude, self.page = claude, page
         self.projects = os.path.join(claude, 'projects')
-        self.names, self.page_key, self.events = set(), None, []
+        self.names, self.page_key, self.events, self.built = set(), None, [], None
 
     def load_names(self):
         """The skills on the page, so that a file read in some other 'skills' folder does not count as one."""
@@ -149,8 +152,9 @@ class Feed:
                 text = f.read()
             data = json.JSONDecoder().raw_decode(text, text.index('const DATA = ') + 13)[0]
             self.names = {n[0].lower() for n in data['nodes']}
-        except (OSError, ValueError, KeyError, TypeError, IndexError):
-            self.names = set()
+            self.built = data.get('built') if isinstance(data.get('built'), str) else None  # pages reload when it changes
+        except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+            self.names, self.built = set(), None
 
 
 class Tracker:
@@ -158,6 +162,7 @@ class Tracker:
 
     def __init__(self, sid, feed):
         self.sid, self.feed, self.reg = sid, feed, {}
+        self.label = ''  # its title in the desktop app, when the app lists it
         self.born = now_ms()
         self.path, self.main, self.subs = None, None, {}
         self.retry = self.sub_next = 0
@@ -301,7 +306,8 @@ class Tracker:
     def view(self, now):
         status = self.reg.get('status')
         busy = status == 'busy' if status else (not self.ended and now - self.last < QUIET)
-        name = self.reg.get('name') or self.title or os.path.basename(str(self.reg.get('cwd') or '')) or self.sid[:8]
+        name = (self.label or self.reg.get('name') or self.title or os.path.basename(str(self.reg.get('cwd') or ''))
+                or self.sid[:8])
         return {'id': self.sid, 'name': name, 'busy': busy, 'status': status or ('busy' if busy else 'idle'),
                 'since': self.reg.get('statusUpdatedAt') or self.last, 'last': self.last, 'turn': self.turn,
                 'tool': next(reversed(self.pending.values())) if busy and self.pending else None, 'tools': self.tools,
@@ -362,11 +368,66 @@ class Registry:
         return self.scan[1]
 
 
+def app_dir():
+    """Where the Claude desktop app keeps its data on this system; None when it is not installed."""
+    if os.name == 'nt':
+        base = os.environ.get('APPDATA') or os.path.expanduser('~/AppData/Roaming')
+    elif sys.platform == 'darwin':
+        base = os.path.expanduser('~/Library/Application Support')
+    else:
+        base = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+    path = os.path.join(base, 'Claude')
+    return path if os.path.isdir(path) else None
+
+
+class AppList:
+    """The desktop app's own list of its Claude Code sessions, the ones with no process right now as well."""
+
+    def __init__(self, base):
+        self.base, self.cache, self.scan = base, {}, (-APP_EVERY, [])
+
+    @staticmethod
+    def pick(j):
+        """What the feed needs of one session file: app id, Claude Code id, title, archived, last activity (ms)."""
+        j = j if isinstance(j, dict) else {}
+
+        def text(k):
+            return j[k] if isinstance(j.get(k), str) else None
+        last = j.get('lastActivityAt')
+        return {'app': text('sessionId'), 'cli': text('cliSessionId'), 'title': text('title') or '',
+                'archived': bool(j.get('isArchived')),
+                'last': int(last) if isinstance(last, (int, float)) and not isinstance(last, bool) else 0}
+
+    def read(self, now):
+        """The sessions it lists that are not archived."""
+        if not self.base or now - self.scan[0] < APP_EVERY:
+            return self.scan[1]
+        out, seen = [], set()
+        for p in glob.glob(os.path.join(glob.escape(self.base), 'claude-code-sessions', '*', '*', 'local_*.json')):
+            seen.add(p)
+            try:
+                st = os.stat(p)
+                key, old = (st.st_mtime_ns, st.st_size), self.cache.get(p)
+                if not old or old[0] != key:
+                    with open(p, encoding='utf-8') as f:
+                        self.cache[p] = (key, self.pick(json.load(f)))
+            except (OSError, ValueError):  # being written: keep what it said before
+                if p not in self.cache:
+                    continue
+            s = self.cache[p][1]
+            if s['app'] and not s['archived']:
+                out.append(s)
+        for p in [p for p in self.cache if p not in seen]:
+            del self.cache[p]
+        self.scan = (now, out)
+        return out
+
+
 class Hub:
     """Fans the feed out to every open page."""
 
     def __init__(self):
-        self.lock, self.clients, self.state = threading.Lock(), [], {'sessions': [], 'at': 0, 'source': None}
+        self.lock, self.clients, self.state = threading.Lock(), [], {'sessions': [], 'at': 0, 'source': None, 'built': None}
 
     def join(self):
         q = queue.Queue(maxsize=1000)
@@ -397,7 +458,7 @@ def sse(event, data):
 
 
 def watch(feed, hub, halt):
-    reg, trackers, sent = Registry(feed.claude), {}, None
+    reg, app, trackers, sent = Registry(feed.claude), AppList(app_dir()), {}, None
     while not halt.is_set():
         try:
             feed.load_names()
@@ -406,23 +467,36 @@ def watch(feed, hub, halt):
             source = 'registry' if open_ is not None else 'transcripts'
             if open_ is None:
                 open_ = reg.recent(feed.projects, now)
+            listed = app.read(now)
+            by_app, by_cli = {s['app']: s for s in listed}, {s['cli']: s for s in listed if s['cli']}
             for sid, info in open_.items():
                 tr = trackers.get(sid)
                 if tr is None:
                     tr = trackers[sid] = Tracker(sid, feed)
                 tr.reg = info
+                host = info.get('hostSessionId')
+                s = (by_app.get(host) if isinstance(host, str) else None) or by_cli.get(sid)
+                tr.label = s['title'] if s else ''
                 tr.poll(now)
             for sid in [s for s in trackers if s not in open_]:
                 del trackers[sid]
             events, feed.events = feed.events, []
             for ev in sorted(events, key=lambda e: e['t']):
                 hub.publish('act', ev)
-            views = sorted((t.view(now) for t in trackers.values()), key=lambda v: (not v['busy'], -v['last']))
+            views = [t.view(now) for t in trackers.values()]
+            running = set(open_) | {h for h in (info.get('hostSessionId') for info in open_.values()) if isinstance(h, str)}
+            for s in listed:  # what the app lists with no Claude Code running for it: idle since its last activity
+                if s['app'] in running or s['cli'] in running:
+                    continue
+                views.append({'id': s['cli'] or s['app'], 'name': s['title'] or 'Untitled', 'busy': False,
+                              'status': 'idle', 'since': s['last'], 'last': s['last'], 'turn': 0, 'tool': None,
+                              'tools': 0, 'skills': []})
+            views.sort(key=lambda v: (not v['busy'], -v['last']))
             views = [v for v in views if v['busy'] or v['last'] or source == 'registry'][:SHOWN]
-            key = json.dumps([views, source], sort_keys=True)
+            key = json.dumps([views, source, feed.built], sort_keys=True)
             if key != sent:
                 sent = key
-                hub.publish('state', {'sessions': views, 'at': now, 'source': source})
+                hub.publish('state', {'sessions': views, 'at': now, 'source': source, 'built': feed.built})
         except Exception as e:  # one odd file must not stop the watch
             log(f'watch: {e!r}')
         halt.wait(POLL)
@@ -494,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     msg = q.get(timeout=15)
                 except queue.Empty:
-                    msg = b': still here\n\n'  # keeps the connection from looking dead
+                    msg = sse('ping', {})  # the page hears it, so it can tell a live feed from one that went quiet
                 self.wfile.write(msg)
         except OSError:  # the page went away
             pass

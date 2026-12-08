@@ -1,275 +1,261 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mạng nơ-ron skill</title>
+<title>Skill network</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='.5' y='.5' width='15' height='15' rx='3.5' fill='%23ffffff' stroke='%23d0d4da'/%3E%3Cpath d='M8 8 3 4M8 8l5-3M8 8l-1 6M8 8l5 4' stroke='%23111418' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23111418'/%3E%3C/svg%3E">
-<!-- Template for tools/build_obsidian_notes.py, which fills in the skill data and writes <vault>/Skills/skill-network.html. -->
+<!-- Template for tools/build_obsidian_notes.py, which fills in the skill data and writes <vault>/Skills/skill-network.html.
+     The page is in English; an opened skill's description shows in Vietnamese, from tools/skills_vi.json. -->
 <style>
   :root {
     color-scheme: light;
     --bg: #ffffff;
     --ink: #111418;
-    --ink-2: #4a525e;
-    --ink-3: #6b7380;
-    --hair: rgba(17, 20, 24, .13);
-    --accent: #111418;
-    --glass: rgba(255, 255, 255, .78);
-    --wash: rgba(17, 20, 24, .055); /* hover background */
+    --ink-2: #454d59;
+    --ink-3: #69717d;
+    --ink-4: #a6adb6; /* marks for what is not running; never used for text */
+    --line: rgba(17, 20, 24, .12);
+    --line-2: rgba(17, 20, 24, .07);
+    --wash: rgba(17, 20, 24, .045);
+    --wash-2: rgba(17, 20, 24, .08);
+    --surface: rgba(255, 255, 255, .97);
+    --lift: 0 1px 2px rgba(17, 20, 24, .06), 0 8px 20px -6px rgba(17, 20, 24, .14);
     --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --out: cubic-bezier(.2, .7, .2, 1);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
-    font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+    font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #net { cursor: grab; touch-action: none; outline: none; }
   #net.drag { cursor: grabbing; }
   #net.hot { cursor: pointer; }
   .ui { position: fixed; z-index: 2; }
-  .scrim { position: fixed; z-index: 1; pointer-events: none; }
-  .scrim.l { left: 0; top: 0; bottom: 0; width: 360px; background: linear-gradient(90deg, rgba(255, 255, 255, .86) 0, rgba(255, 255, 255, .6) 62%, rgba(255, 255, 255, 0) 100%); }
-  .scrim.r { right: 0; bottom: 0; width: 460px; height: 320px; background: radial-gradient(ellipse at 100% 100%, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, .5) 45%, rgba(255, 255, 255, 0) 72%); }
+  h1, h2, h3, h4, p { margin: 0; }
   button, input { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  svg { display: block; flex: none; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .num { font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
-
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
     white-space: nowrap; border: 0; } /* for screen readers only */
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 
-  .pill { display: flex; align-items: center; border-radius: 999px; background: var(--glass); border: 1px solid var(--hair);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .route-pill { top: 20px; right: 24px; gap: 2px; padding: 4px 5px; }
-  .route-pill .end { display: flex; align-items: center; gap: 7px; padding: 4px 6px 4px 11px; border-radius: 999px; }
-  .route-pill .end:focus-within { background: var(--wash); }
-  .code { font-size: 11px; font-weight: 700; letter-spacing: .05em; }
-  .route-pill input { width: 132px; background: none; border: 0; outline: 0; color: var(--ink-2); font-size: 12.5px; padding: 1px 0;
-    text-overflow: ellipsis; }
-  .route-pill input:focus { color: var(--ink); }
-  .swap { border: 0; background: none; color: var(--ink-3); width: 26px; height: 26px; border-radius: 50%; padding: 0; }
-  .swap:hover { color: var(--ink); background: var(--wash); }
+  /* a skill as a chip: a grey outline, ink while a working session uses it */
+  .chip { display: inline-block; height: 26px; max-width: 100%; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink-2); font-size: 12px; line-height: 24px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; transition-property: background-color, border-color, color, transform; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .chip:hover { border-color: rgba(17, 20, 24, .32); color: var(--ink); }
+  .chip:active { transform: scale(.97); }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .chip.on:hover { background: #2b313a; border-color: #2b313a; }
+  .chip:disabled { cursor: default; border-style: dashed; color: var(--ink-3); transform: none; }
 
-  .search { top: 68px; right: 24px; gap: 8px; padding: 6px 8px 6px 13px; width: 220px; color: var(--ink-3); }
-  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 12.5px; color: var(--ink); }
-  .search input::placeholder { color: var(--ink-3); }
-  .search kbd { font: 10.5px var(--font); color: var(--ink-3); border: 1px solid var(--hair); border-radius: 5px; padding: 0 5px; }
-
-  .left { left: 26px; bottom: 22px; width: 300px; display: flex; flex-direction: column; gap: 26px; }
-  .big { display: flex; align-items: baseline; gap: 7px; font-size: 58px; font-weight: 300; letter-spacing: -.03em; line-height: 1; }
-  .big .unit { font-size: 14px; letter-spacing: 0; color: var(--ink-2); font-weight: 400; }
-  .readout .sub { margin: 9px 0 14px; color: var(--ink-2); font-size: 12px; }
-  .kv { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
-  .kv b { color: var(--ink); font-weight: 500; }
-  #spark { display: block; width: 300px; height: 54px; margin-top: 6px; overflow: visible; }
-  .axis { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--ink-3); margin-top: 3px; }
-  .axis span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  .head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; font-size: 13px;
-    font-weight: 600; text-align: left; }
-  .count { font-size: 10.5px; font-weight: 500; color: var(--ink-2); border: 1px solid var(--hair); border-radius: 999px; padding: 1px 8px; }
-  .chev { margin-left: auto; color: var(--ink-3); transition: transform .2s; font-weight: 400; }
-  #traceBtn[aria-expanded="false"] .chev, #groupsBtn[aria-expanded="true"] .chev { transform: rotate(180deg); }
-  #hopList { list-style: none; margin: 10px 0 0; padding: 0; max-height: 28vh; overflow: auto; scrollbar-width: thin;
-    scrollbar-color: rgba(17, 20, 24, .22) transparent; }
-  #hopList li { position: relative; }
-  #hopList li::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: rgba(17, 20, 24, .28); }
-  #hopList li:first-child::before { top: 50%; }
-  #hopList li:last-child::before { bottom: 50%; }
-  #hopList li:only-child::before { display: none; }
-  .hop { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 5px 0;
-    border: 0; background: none; text-align: left; color: var(--ink-2); font-size: 12.5px; }
-  .hop:hover { color: var(--ink); }
-  .hop .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); background: var(--bg); position: relative; }
-  .hop.end .dot { background: var(--accent); }
-  .hop .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hop .nm small { color: var(--ink-3); margin-left: 6px; font-size: 11px; }
-  .hop .val { color: var(--ink-3); font-size: 11.5px; }
-
-  .stats { right: 26px; bottom: 22px; width: 284px; display: flex; flex-direction: column; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
-  .grid b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -.02em; line-height: 1.05; }
-  .grid span { font-size: 11.5px; color: var(--ink-2); }
-  #groupsBtn { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--hair); font-weight: 500; }
-  #groupsPanel { order: -1; margin-bottom: 14px; padding: 8px; border-radius: 14px; background: var(--glass); border: 1px solid var(--hair);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  #legend { list-style: none; margin: 0; padding: 0; }
-  .lg { display: grid; grid-template-columns: 11px minmax(0, 1fr) auto; gap: 9px; align-items: center; width: 100%; padding: 5px 7px;
-    border: 0; border-radius: 8px; background: none; text-align: left; font-size: 12.5px; color: var(--ink-2); }
-  .lg:hover { background: var(--wash); color: var(--ink); }
-  .lg[aria-pressed="true"] { background: rgba(17, 20, 24, .09); color: var(--ink); }
-  .lg .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sw { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); }
-  .colored .sw { background: var(--c); border-color: var(--c); }
-  .lg .n { color: var(--ink-3); font-size: 11.5px; }
-  .toggle { display: flex; align-items: center; gap: 8px; margin: 6px 7px 2px; padding-top: 8px; border-top: 1px solid var(--hair);
-    font-size: 12px; color: var(--ink-2); cursor: pointer; }
-  .toggle input { accent-color: var(--accent); margin: 0; }
-
-  .zoom { left: 50%; bottom: 22px; transform: translateX(-50%); gap: 2px; padding: 4px; }
-  .zoom button { width: 34px; height: 28px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font-size: 15px; padding: 0; }
-  .zoom button:hover { background: var(--wash); color: var(--ink); }
-  .zoom button svg { display: block; margin: auto; }
-  .zoom .sep { width: 1px; height: 16px; background: var(--hair); margin: 0 3px; }
-  .hint { left: 50%; bottom: 66px; transform: translateX(-50%); font-size: 11.5px; color: var(--ink-3); white-space: nowrap;
-    transition: opacity .8s; pointer-events: none; }
-
-  .card { left: 0; top: 0; width: 304px; padding: 13px 15px 14px; border-radius: 14px; background: rgba(255, 255, 255, .92);
-    border: 1px solid rgba(17, 20, 24, .14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 1px 2px rgba(17, 20, 24, .06), 0 12px 32px rgba(17, 20, 24, .12); transition: opacity .2s; }
-  @media (prefers-reduced-motion: no-preference) {
-    .card:not([hidden]) { animation: card-in .3s cubic-bezier(.2, .7, .2, 1); }
-    @keyframes card-in { from { opacity: 0; translate: 0 6px; } }
-  }
-  .card-head { display: flex; align-items: center; gap: 8px; }
-  .card-head strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-  .chip { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; color: var(--ink); background: rgba(17, 20, 24, .07);
-    border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
-  .x { margin-left: auto; border: 0; background: none; color: var(--ink-3); width: 24px; height: 24px; flex: none; border-radius: 50%;
-    font-size: 17px; line-height: 1; padding: 0; }
-  .x:hover { color: var(--ink); background: var(--wash); }
-  .meta { margin: 4px 0 8px; font-size: 11.5px; color: var(--ink-3); }
-  .desc { margin: 0; font-size: 12.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
-    overflow: hidden; }
-  .desc.open { display: block; max-height: 38vh; overflow: auto; }
-  .more { border: 0; background: none; padding: 3px 0 0; color: var(--accent); font-size: 11.5px; text-decoration: underline;
-    text-underline-offset: 2px; }
-  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .btn { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--hair);
-    background: rgba(255, 255, 255, .7); color: var(--ink); font-size: 11.5px; text-decoration: none; }
-  .btn:hover { border-color: rgba(17, 20, 24, .38); background: #f3f4f6; }
-  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .btn.primary:hover { background: #2c323b; border-color: #2c323b; }
-
-  .tip { left: 0; top: 0; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: rgba(255, 255, 255, .96);
-    box-shadow: 0 4px 14px rgba(17, 20, 24, .1);
-    border: 1px solid var(--hair); font-size: 12px; white-space: nowrap; }
-  .tip small { color: var(--ink-3); margin-left: 7px; font-size: 11px; }
-  .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-2); font-size: 12.5px; letter-spacing: .02em; }
-  .card .run { margin: -2px 0 8px; font-size: 11.5px; color: var(--ink-3); }
-  .card .run.on { color: var(--ink); font-weight: 600; }
-
-  /* the Claude sessions on this machine: working ones in ink, the rest grey */
-  .sessions { left: 26px; top: 20px; width: 292px; }
-  .sx-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-  .sx-head .count { margin-left: auto; }
-  #sxList { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; scrollbar-width: thin;
-    scrollbar-color: rgba(17, 20, 24, .22) transparent; }
-  .sx { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; padding: 6px 0;
-    color: var(--ink-3); }
-  .sx + .sx { border-top: 1px solid rgba(17, 20, 24, .07); }
-  .sx .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
-  .sx.busy { color: var(--ink); }
-  .sx.busy .dot { background: currentColor; }
-  .sx .nm { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sx .st { font-size: 11px; white-space: nowrap; color: var(--ink-3); }
-  .sx .doing { grid-column: 2 / 4; margin-top: 1px; font-size: 11.5px; color: var(--ink-2); overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap; }
-  .sx:not(.busy) .doing { color: var(--ink-3); }
-  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-  .sk { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hair); background: none; color: var(--ink-3);
-    font-size: 11px; line-height: 1.5; }
-  .sk:hover { color: var(--ink); border-color: rgba(17, 20, 24, .38); }
-  .sk.on { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .sk.on:hover { background: #2c323b; }
-  .sk:disabled { cursor: default; color: var(--ink-3); border-style: dashed; }
-  .sx-note { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  /* the Claude sessions on this machine: working ones in ink, idle ones grey; it folds to its title bar */
+  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 12px; } /* folded: 40px, as tall as search */
+  .sx-head { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 1px 0 8px; }
+  .sx-head h2 { font-size: 12px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
+  .badge { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px;
+    background: var(--wash-2); color: var(--ink-2); font-size: 10.5px; font-weight: 600; }
+  .feed { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .feed i { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
+  .feed.on { color: var(--ink-2); }
+  .feed.on i { background: var(--ink); border-color: var(--ink); }
+  .sx-fold { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0;
+    border-radius: 7px; background: none; color: var(--ink-3); transition-property: background-color, color; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .sx-fold::before { content: ""; position: absolute; inset: -4px; } /* a hand-sized target */
+  .sx-fold:hover { background: var(--wash-2); color: var(--ink); }
+  .sessions.folded .sx-fold svg { transform: rotate(180deg); }
+  .sx-body { margin-top: 4px; border-top: 1px solid var(--line-2); }
+  .sx-list { list-style: none; margin: 0; padding: 0; max-height: 44vh; overflow: auto; scrollbar-width: thin;
+    scrollbar-color: rgba(17, 20, 24, .2) transparent; }
+  .sx { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 8px; }
+  .sx + .sx { border-top: 1px solid var(--line-2); }
+  .sx .dot { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
+  .sx.busy .dot { background: var(--ink); border-color: var(--ink); }
+  .sx .nm { font-size: 12.5px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx.busy .nm { color: var(--ink); }
+  .sx .st { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .sx.busy .st { color: var(--ink-2); }
+  .doing { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; font-size: 11.5px;
+    color: var(--ink-2); }
+  .doing .tool { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wash-2); color: var(--ink); font: 500 10.5px/16px var(--mono); }
+  .doing .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 5px; }
+  .sx .chip { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; }
+  .chips .lbl { margin-right: 2px; font-size: 10.5px; color: var(--ink-3); }
+  .sx-note { padding: 8px 8px 4px; font-size: 11.5px; color: var(--ink-3); text-wrap: pretty; }
   .sx-note:empty { display: none; }
-  .sx-note code { font: 10.5px ui-monospace, Consolas, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
   .sx-note a { color: var(--ink); }
-  .sx-key { display: flex; gap: 14px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--hair); font-size: 11px;
-    color: var(--ink-3); }
-  .sx-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .cmd { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 8px 8px 8px 10px; border-radius: 8px; background: var(--wash); }
+  .cmd code { flex: 1; min-width: 0; font: 11px/1.55 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .copy { flex: none; height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--ink-2); font-size: 11.5px; }
+  .copy:hover { color: var(--ink); border-color: rgba(17, 20, 24, .32); }
 
-  @media (max-width: 1100px) { .hint { display: none; } } /* no room beside the stats */
-  @media (max-width: 900px) { .readout { display: none; } }
+  /* search: skills by name or by words in their description, and groups */
+  .search { right: 20px; top: 20px; width: 272px; }
+  .field { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 8px 0 14px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink-3); cursor: text;
+    transition-property: border-color; transition-duration: .15s; }
+  .field:hover, .field:focus-within { border-color: rgba(17, 20, 24, .3); }
+  .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
+  .field input::placeholder { color: var(--ink-3); }
+  .field kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 1px solid var(--line);
+    border-radius: 999px; font: 500 11px var(--font); color: var(--ink-3); }
+  .field:focus-within kbd { visibility: hidden; }
+  .results { list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--lift); }
+  .results li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
+  .results li[aria-selected="true"] { background: var(--wash-2); }
+  .results .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+  .results li.on .n::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
+    background: var(--ink); }
+  .results mark { background: none; color: var(--ink); font-weight: 600; }
+  .results .g { flex: none; font-size: 11.5px; color: var(--ink-3); }
+  .results .empty { cursor: default; color: var(--ink-3); }
+
+  /* one group shown on its own */
+  .focus { left: 50%; top: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 36px;
+    padding: 0 4px 0 14px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12.5px; white-space: nowrap; }
+  .focus b { font-weight: 600; }
+  .focus span { color: rgba(255, 255, 255, .68); }
+  .focus button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: #fff; }
+  .focus button:hover { background: rgba(255, 255, 255, .16); }
+  .focus button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+
+  .controls { left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 3px;
+    border-radius: 999px; }
+  .controls button { display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border: 0; border-radius: 999px;
+    background: none; color: var(--ink-2); transition-property: background-color, color, transform; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .controls button:hover { background: var(--wash-2); color: var(--ink); }
+  .controls button:active { transform: scale(.96); }
+  .controls .sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
+  .hint { left: 50%; bottom: 70px; transform: translateX(-50%); font-size: 11.5px; color: var(--ink-3); white-space: nowrap;
+    transition: opacity .6s; pointer-events: none; }
+
+  /* an opened skill */
+  .card { left: 0; top: 0; width: 324px; padding: 14px 16px 16px; border-radius: 16px; box-shadow: var(--lift); outline: none;
+    transition: opacity .15s; }
+  .card.enter { animation: card-in .22s var(--out); }
+  @keyframes card-in { from { opacity: 0; translate: 0 6px; } }
+  @media (prefers-reduced-motion: reduce) { .card.enter { animation: none; } }
+  .card-head { display: flex; align-items: flex-start; gap: 10px; }
+  .card-head > div { flex: 1; min-width: 0; }
+  .card h3 { font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+  .card .sub { margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+  .x { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0; border: 0;
+    border-radius: 50%; background: none; color: var(--ink-3); transition-property: background-color, color; transition-duration: .15s; }
+  .x:hover { background: var(--wash-2); color: var(--ink); }
+  .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
+  .state i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-4); }
+  .state.on { color: var(--ink); font-weight: 600; }
+  .state.on i { background: var(--ink); border-color: var(--ink); }
+  .desc { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; display: -webkit-box;
+    -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .desc.open { display: block; max-height: 34vh; overflow: auto; }
+  .links { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+  .link { padding: 4px 0; border: 0; background: none; font-size: 12px; color: var(--ink-2); text-decoration: underline;
+    text-decoration-color: rgba(17, 20, 24, .25); text-underline-offset: 3px; }
+  .link:hover { color: var(--ink); text-decoration-color: currentColor; }
+  .muted { font-size: 12px; color: var(--ink-3); }
+  .rel { margin-top: 14px; }
+  .rel h4 { margin-bottom: 7px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .rel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .acts { display: flex; gap: 6px; margin-top: 16px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 12.5px; font-weight: 500; text-decoration: none;
+    white-space: nowrap; transition-property: background-color, border-color, transform; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .btn:hover { border-color: rgba(17, 20, 24, .32); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #2b313a; border-color: #2b313a; }
+  .btn.trail { padding-right: 12px; }
+
+  .tip { left: 0; top: 0; padding: 5px 9px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; white-space: nowrap;
+    pointer-events: none; }
+  .tip small { margin-left: 7px; color: rgba(255, 255, 255, .66); font-size: 11px; }
+  .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-3); font-size: 12.5px; }
+
+  @media (max-width: 1060px) { .hint { display: none; } }
   @media (max-width: 760px) {
-    .search, .stats, .hint, .scrim, .sx-key { display: none; }
-    .left { right: 26px; width: auto; bottom: 70px; }
-    .route-pill input { width: 92px; }
-    .sessions { top: 66px; left: 14px; right: 14px; width: auto; }
-    #sxList { max-height: 22vh; }
+    .search { left: 12px; right: 12px; top: 12px; width: auto; }
+    .sessions { left: 12px; right: 12px; top: 62px; width: auto; }
+    .sx-list { max-height: 22vh; }
+    .focus { top: auto; bottom: 66px; }
+    .card { width: min(324px, calc(100vw - 24px)); }
   }
-  @media (max-height: 640px) { .readout { display: none; } #sxList { max-height: 26vh; } }
+  @media (max-height: 600px) { .sx-list { max-height: 30vh; } }
 </style>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Mạng nơ-ron skill ba chiều: mỗi chấm là một skill, skill cùng nhóm tụ thành một cụm, đường mảnh nối hai skill gần nghĩa. Skill mà một phiên Claude đang dùng có màu đen, skill không chạy màu xám; danh sách các phiên nằm ở góc trên bên trái. Mạng luôn tự quay chậm. Kéo để xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần và xem skill; phím mũi tên cũng xoay được."></canvas>
+  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. A skill that a working Claude session is using turns black; every other skill stays grey. The sessions are listed at the top left. Drag to rotate, scroll to zoom, click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
+<h1 class="sr-only">Skill network</h1>
 
-<div class="scrim l" aria-hidden="true"></div><div class="scrim r" aria-hidden="true"></div>
-<h1 class="sr-only">Mạng nơ-ron skill</h1>
-
-<div class="ui pill route-pill" role="group" aria-label="Đường truyền tín hiệu giữa hai skill">
-  <label class="end"><span class="code" id="fromCode">---</span><input id="from" list="names" autocomplete="off" spellcheck="false" aria-label="Skill đầu"></label>
-  <button class="swap" id="swap" type="button" aria-label="Đảo chiều đường truyền" title="Đảo chiều">→</button>
-  <label class="end"><span class="code" id="toCode">---</span><input id="to" list="names" autocomplete="off" spellcheck="false" aria-label="Skill cuối"></label>
-</div>
-<label class="ui pill search"><span aria-hidden="true">⌕</span><input id="q" list="names" autocomplete="off" spellcheck="false" placeholder="Tìm skill" aria-label="Tìm skill"><kbd>/</kbd></label>
-<datalist id="names"></datalist>
-
-<section class="ui sessions" id="sessions" aria-label="Các phiên Claude trên máy này">
-  <div class="sx-head"><span>Phiên Claude</span><span class="count num" id="sxCount">–</span></div>
-  <ul id="sxList"></ul>
-  <p class="sx-note" id="sxNote" aria-live="polite"></p>
-  <div class="sx-key" aria-hidden="true"><span><i style="background: var(--ink)"></i>đang chạy</span><span><i style="background: #b3b9c2"></i>không chạy</span></div>
+<section class="ui panel sessions" id="sessions" aria-labelledby="sxTitle">
+  <div class="sx-head">
+    <h2 id="sxTitle">Claude sessions</h2>
+    <span class="badge num" id="sxCount" hidden></span>
+    <span class="feed" id="feed" role="status"><i aria-hidden="true"></i><span id="feedText">Connecting…</span></span>
+    <button class="sx-fold" id="sxFold" type="button" aria-controls="sxBody" aria-expanded="true" aria-label="Hide the sessions" title="Hide the sessions"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 7.5 3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="sx-body" id="sxBody">
+    <ul class="sx-list" id="sxList"></ul>
+    <div class="sx-note" id="sxNote"></div>
+  </div>
 </section>
 
-<div class="ui left" id="routePanel" hidden>
-  <section class="readout" aria-live="polite">
-    <div class="big"><span class="num" id="hops">–</span><span class="unit">bước</span></div>
-    <p class="sub" id="routeSub"></p>
-    <div class="kv"><span>Độ gần trung bình</span><b class="num" id="avg">–</b></div>
-    <svg id="spark" viewBox="0 0 300 54" aria-hidden="true"></svg>
-    <div class="axis"><span id="axFrom"></span><span>độ gần từng bước</span><span id="axTo"></span></div>
-  </section>
-  <section class="trace">
-    <button class="head" id="traceBtn" type="button" aria-expanded="true" aria-controls="hopList">Đường truyền <span class="count" id="hopCount">–</span><span class="chev" aria-hidden="true">⌃</span></button>
-    <ol id="hopList"></ol>
-  </section>
+<div class="ui search">
+  <label class="field">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.6 10.6 3.4 3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list"
+      autocomplete="off" spellcheck="false" placeholder="Search skills or groups" aria-label="Search skills or groups">
+    <kbd aria-hidden="true">/</kbd>
+  </label>
+  <ul class="results" id="results" role="listbox" aria-label="Matches" hidden></ul>
 </div>
 
-<section class="ui stats" aria-label="Thống kê">
-  <div class="grid">
-    <div><b class="num" id="sSkills"></b><span>Nơ-ron (skill)</span></div>
-    <div><b class="num" id="sLinks"></b><span>Khớp nối gần nghĩa</span></div>
-    <div><b class="num" id="sGroups"></b><span>Cụm (nhóm)</span></div>
-    <div><b class="num" id="sCross"></b><span>Sợi nối giữa các cụm</span></div>
-  </div>
-  <div id="groupsPanel" hidden>
-    <ul id="legend"></ul>
-    <label class="toggle"><input type="checkbox" id="colorBy"> Tô màu theo nhóm</label>
-  </div>
-  <button class="head" id="groupsBtn" type="button" aria-expanded="false" aria-controls="groupsPanel">Nhóm <span class="count" id="gCount"></span><span class="chev" aria-hidden="true">⌃</span></button>
-</section>
+<div class="ui focus" id="focusChip" hidden>
+  <b id="fcName"></b><span class="num" id="fcCount"></span>
+  <button type="button" id="fcClear" aria-label="Show every group" title="Show every group (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+</div>
 
-<div class="ui pill zoom" role="group" aria-label="Điều khiển">
-  <button type="button" id="zOut" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
-  <button type="button" id="zIn" aria-label="Phóng to" title="Phóng to">+</button>
-  <button type="button" id="zReset" aria-label="Về góc nhìn ban đầu" title="Về góc nhìn ban đầu">↻</button>
+<div class="ui panel controls" role="toolbar" aria-label="View">
+  <button type="button" id="zOut" aria-label="Zoom out" title="Zoom out (−)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  <button type="button" id="zIn" aria-label="Zoom in" title="Zoom in (+)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8M7 3v8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  <button type="button" id="zReset" aria-label="Show the whole network" title="Show the whole network (0)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.75 5V1.75H5M9 1.75h3.25V5M12.25 9v3.25H9M5 12.25H1.75V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <span class="sep" aria-hidden="true"></span>
-  <button type="button" id="zLive" aria-label="Chuyển động" aria-pressed="true" title="Tạm dừng chuyển động"></button>
+  <button type="button" id="zLive" aria-label="Turn the network" aria-pressed="true"></button>
 </div>
-<div class="ui hint" id="hint">Kéo để xoay · chuột phải để dời · cuộn để phóng to · bấm một nơ-ron để bay tới gần</div>
+<div class="ui hint" id="hint">Drag to rotate · Right-drag to pan · Scroll to zoom · Click a skill to fly in</div>
 
-<div class="ui card" id="card" hidden role="dialog" aria-labelledby="cName">
-  <div class="card-head"><strong id="cName"></strong><span class="chip" id="cGroup"></span><button class="x" id="cClose" type="button" aria-label="Đóng">×</button></div>
-  <p class="meta" id="cMeta"></p>
-  <p class="run" id="cRun" hidden></p>
+<div class="ui panel card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
+  <div class="card-head">
+    <div><h3 id="cName"></h3><p class="sub" id="cSub"></p></div>
+    <button class="x" id="cClose" type="button" aria-label="Close" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  </div>
+  <p class="state" id="cRun" hidden><i aria-hidden="true"></i><span id="cRunText"></span></p>
   <p class="desc" id="cDesc"></p>
-  <button class="more" id="cMore" type="button">Xem thêm</button>
+  <div class="links"><button class="link" id="cMore" type="button">More</button><button class="link" id="cLang" type="button"></button><span class="muted" id="cNoVi" hidden>No Vietnamese yet</span></div>
+  <div class="rel" id="cRel"><h4 id="cRelTitle">Related</h4><div class="chips" id="cRelList"></div></div>
   <div class="acts">
-    <a class="btn primary" id="cNote">Mở note</a>
-    <a class="btn" id="cFile" target="_blank" rel="noopener">SKILL.md</a>
-    <button class="btn" id="cFrom" type="button">Làm điểm đầu</button>
-    <button class="btn" id="cTo" type="button">Làm điểm cuối</button>
+    <a class="btn primary" id="cNote">Open in Obsidian</a>
+    <a class="btn trail" id="cFile" target="_blank" rel="noopener">SKILL.md<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2h5v5M8 2 2 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </div>
 <div class="ui tip" id="tip" hidden><b id="tipName"></b><small id="tipGroup"></small></div>
-<div class="ui status" id="status">Đang dựng mạng nơ-ron…</div>
-<noscript><p class="ui status">Trang này cần bật JavaScript.</p></noscript>
+<div class="ui status" id="status">Building the network…</div>
+<noscript><p class="ui status">This page needs JavaScript.</p></noscript>
 
 <script>const DATA = /*__SKILL_DATA__*/null;</script>
 <script>
@@ -277,14 +263,14 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const D = DATA;
-  if (!D || !D.nodes || !D.nodes.length) { $('status').textContent = 'Không có dữ liệu skill.'; return; }
+  if (!D || !D.nodes || !D.nodes.length) { $('status').textContent = 'No skill data.'; return; }
 
   const TAU = Math.PI * 2, LAYOUT_V = 'net3d-1';
   const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .11, ROT = .0055;
   const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const NF = new Intl.NumberFormat('vi-VN'), fmt = n => NF.format(n);
+  const NF = new Intl.NumberFormat('en-US'), fmt = n => NF.format(n);
 
   // ---------- data ----------
   const groups = D.groups, GN = groups.length, nodes = D.nodes, N = nodes.length, links = D.links, L = links.length;
@@ -296,10 +282,8 @@
   const gSize = new Array(GN).fill(0);
   for (let i = 0; i < N; i++) gSize[gp(i)]++;
   const bySize = [...gSize.keys()].sort((a, b) => gSize[b] - gSize[a]);
-  const CODES = { ECC: 'ECC', Blender: 'BLD', 'Matt Pocock': 'MPK', Remotion: 'RMT', Caveman: 'CVM', Anthropic: 'ANT',
-                  'Tự viết': 'TỰ', Motion: 'MOT', Archify: 'ARC', 'Khác': 'KHÁC' };
-  const code = g => CODES[groups[g].name] || groups[g].name.slice(0, 3).toUpperCase();
-  const GRGB = groups.map(g => [1, 3, 5].map(o => parseInt(g.color.slice(o, o + 2), 16)).join(','));
+  const glabel = k => groups[k].label || groups[k].name; // the page's English name; the Obsidian notes keep their own
+  const plural = n => `${fmt(n)} ${n === 1 ? 'skill' : 'skills'}`;
   const MONO = '17,20,24'; // the ink: a skill that a working session is using
   const GREY = '150,157,167'; // everything that is not running
   const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
@@ -326,8 +310,7 @@
   const stage = { l: 0, r: 0, t: 0, b: 0 };
   const cam = { yaw: YAW0, pitch: PITCH0, d: 1, tx: 0, ty: 0, tz: 0 }; // orbits the target point (tx, ty, tz) at distance d
   let fly = null, zoomTo = null, drag = null, pinch = null, wy = 0, wp = 0, spinDir = 1, ptr = null;
-  let sel = -1, hov = -1, focusGroup = -1, colorBy = false, nbr = new Set(), live = !RM;
-  let rFrom = -1, rTo = -1, route = null, routeL = new Set(), routeN = new Set();
+  let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
   const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d'), card = $('card'), tip = $('tip');
 
@@ -451,7 +434,6 @@
   function turnDendrites() { const rand = rng(23); for (let i = 0; i < N; i++) DA[i] = rand() * TAU; }
 
   // ---------- shapes: crisp dots and lines only, nothing soft ----------
-  const GCORE = GRGB.map(c => mix(c, '255,255,255', .25)); // tinted by group, when that is switched on
   const DEND = new Map();
   function dendrites(rgb, v) { // a few branching dendrites around a soma, drawn once per colour and variant
     const key = rgb + '/' + v;
@@ -480,7 +462,7 @@
     DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
     for (const c of [sky, cv]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
     const wide = W >= 900;
-    stage.l = wide ? 340 : 12; stage.r = wide ? W - 300 : W - 12; stage.t = wide ? 70 : 112; stage.b = wide ? H - 60 : H - 150;
+    stage.l = wide ? 344 : 12; stage.r = wide ? W - 40 : W - 12; stage.t = wide ? 70 : 112; stage.b = wide ? H - 60 : H - 150;
     CX0 = (stage.l + stage.r) / 2; CY0 = (stage.t + stage.b) / 2;
     FL = Math.max(80, Math.min(stage.r - stage.l, stage.b - stage.t) / 2) / Math.tan(FOV / 2);
     paintSky(); measureCard(); dirty = true;
@@ -521,7 +503,7 @@
 
   // ---------- drawing ----------
   const focusOn = () => sel >= 0 || focusGroup >= 0;
-  const isOn = i => !focusOn() || i === sel || nbr.has(i) || routeN.has(i) || (focusGroup >= 0 && gp(i) === focusGroup);
+  const isOn = i => !focusOn() || i === sel || nbr.has(i) || (focusGroup >= 0 && gp(i) === focusGroup);
   const coreR = (i, sc) => clamp((1.6 + Math.sqrt(deg[i]) * .5) * sc, .9, 12); // the dot a neuron is drawn as
   function draw(now) {
     setView();
@@ -543,22 +525,21 @@
   }
   const BANDS = 4;
   function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
-    const focus = focusOn(), nc = colorBy ? GN : 1, base = [], cross = [];
-    for (let b = 0; b < BANDS; b++) { base.push(Array.from({ length: nc }, () => new Path2D())); cross.push(new Path2D()); }
-    const dim = new Path2D(), hot = new Path2D(), rt = new Path2D();
+    const focus = focusOn(), base = [], cross = [];
+    for (let b = 0; b < BANDS; b++) { base.push(new Path2D()); cross.push(new Path2D()); }
+    const dim = new Path2D(), hot = new Path2D();
     for (let k = 0; k < L; k++) {
       const a = links[k][0], b = links[k][1];
       if (!PS[a] || !PS[b] || !proj(QX[k], QY[k], QZ[k], P4)) continue;
       const x0 = PX[a], y0 = PY[a], x1 = PX[b], y1 = PY[b], qx = P4[0], qy = P4[1];
       if (Math.max(x0, x1, qx) < 0 || Math.min(x0, x1, qx) > W || Math.max(y0, y1, qy) < 0 || Math.min(y0, y1, qy) > H) continue;
       let p;
-      if (routeL.has(k)) p = rt;
-      else if (sel >= 0 && (a === sel || b === sel)) p = hot;
+      if (sel >= 0 && (a === sel || b === sel)) p = hot;
       else if (PV[a] < .4 || PV[b] < .4) continue; // brushing past the camera
       else if (focus && !(isOn(a) && isOn(b))) p = dim;
       else {
         const f = Math.min(BANDS - 1, (((PF[a] + PF[b]) / 2) * BANDS) | 0);
-        p = CROSS[k] ? cross[f] : base[f][colorBy ? gp(a) : 0];
+        p = CROSS[k] ? cross[f] : base[f];
       }
       p.moveTo(x0, y0); p.quadraticCurveTo(qx, qy, x1, y1);
     }
@@ -567,11 +548,10 @@
     for (let f = 0; f < BANDS; f++) { // far links thin and pale, near ones a little stronger
       const t = (f + .5) / BANDS, al = (.16 + .4 * t * t) * (focus ? .85 : 1);
       ctx.lineWidth = .55 + .7 * t;
-      for (let g = 0; g < nc; g++) { ctx.strokeStyle = `rgba(${colorBy ? GCORE[g] : GREY},${al.toFixed(3)})`; ctx.stroke(base[f][g]); }
+      ctx.strokeStyle = `rgba(${GREY},${al.toFixed(3)})`; ctx.stroke(base[f]);
       ctx.strokeStyle = `rgba(${GREY},${(al * .75).toFixed(3)})`; ctx.stroke(cross[f]);
     }
     ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(96,103,114,.75)'; ctx.stroke(hot);
-    ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(74,82,94,.9)'; ctx.stroke(rt); ctx.setLineDash([]);
   }
   const TQ = new Float64Array(3);
   function threadCtl(a, b, o) { // the bend of the arc from skill a to skill b: away from the middle of the network
@@ -596,7 +576,7 @@
     }
   }
   function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill
-    const focus = focusOn(), nc = colorBy ? GN : 1, core = Array.from({ length: nc * 3 }, () => new Path2D());
+    const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     const dimCore = new Path2D(), close = [], solo = [], hot = [];
     for (let i = 0; i < N; i++) {
       SZ[i] = 0;
@@ -611,30 +591,28 @@
       if (on && SZ[i] > 24 && v > .5) close.push(i);
       if (ACT[i] > .01) { hot.push(i); continue; }
       if (v < .98) { solo.push(i); continue; } // passing by the camera: it fades out on its own
-      const r = coreR(i, sc), p = on ? core[(colorBy ? gp(i) : 0) * 3 + Math.min(2, (PF[i] * 3) | 0)] : dimCore;
+      const r = coreR(i, sc), p = on ? core[Math.min(2, (PF[i] * 3) | 0)] : dimCore;
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
     }
     for (const i of close) { // near neurons show their dendrites
       const s = SZ[i], a = PF[i] * PV[i] * clamp((s - 24) / 26, 0, 1) * (.6 + .4 * ACT[i]);
       if (a < .02) continue;
-      const spr = dendrites(ACT[i] > .5 ? MONO : colorBy ? GCORE[gp(i)] : GREY, i & 3), h = s * 1.35;
+      const spr = dendrites(ACT[i] > .5 ? MONO : GREY, i & 3), h = s * 1.35;
       const c = Math.cos(DA[i]) * DPR, n = Math.sin(DA[i]) * DPR;
       ctx.globalAlpha = a; ctx.setTransform(c, n, -n, c, PX[i] * DPR, PY[i] * DPR);
       ctx.drawImage(spr, -h, -h, 2 * h, 2 * h);
     }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
-    for (let k = 0; k < nc; k++) for (let f = 0; f < 3; f++) {
-      ctx.fillStyle = `rgba(${colorBy ? GCORE[k] : GREY},${[.5, .78, 1][f]})`; ctx.fill(core[k * 3 + f]);
-    }
+    for (let f = 0; f < 3; f++) { ctx.fillStyle = `rgba(${GREY},${[.5, .78, 1][f]})`; ctx.fill(core[f]); }
     ctx.fillStyle = `rgba(${GREY},.3)`; ctx.fill(dimCore);
     for (const i of solo) {
-      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${colorBy ? GCORE[gp(i)] : GREY})`;
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${GREY})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], coreR(i, PS[i]), 0, TAU); ctx.fill();
     }
     hot.sort((p, q) => PS[p] - PS[q]); // the far ones first
     for (const i of hot) { // running: ink, a size up, with a fine ring round it
       const a = ACT[i], r = coreR(i, PS[i]) * (1 + .5 * a) + .8 * a;
-      ctx.globalAlpha = PV[i]; ctx.fillStyle = `rgb(${mix(colorBy ? GCORE[gp(i)] : GREY, MONO, a)})`;
+      ctx.globalAlpha = PV[i]; ctx.fillStyle = `rgb(${mix(GREY, MONO, a)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
       ctx.strokeStyle = `rgba(${MONO},${(.9 * a).toFixed(3)})`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3.5, 0, TAU); ctx.stroke();
@@ -648,7 +626,6 @@
       ctx.strokeStyle = rgba; ctx.lineWidth = w;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.stroke();
     };
-    if (route) for (const i of [rFrom, rTo]) ring(i, rad(i) + 2, 'rgba(74,82,94,.85)', 1.2);
     if (sel >= 0) ring(sel, rad(sel) + 4, ACT[sel] > .5 ? `rgba(${MONO},.95)` : 'rgba(74,82,94,.9)', 1.4);
     for (const rp of ripples) { // a skill taken up, or a tool call made in it: one fine ring spreads out and goes
       const u = (now - rp.t0) / rp.dur;
@@ -668,24 +645,25 @@
   }
   const LW = new Float32Array(N); // label widths at 10.5px, measured once
   const say = (s, x, y) => { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }; // a white edge keeps names clear of the lines
+  const GLB = []; // where each group name sits on screen, for clicking it: [group, x0, y0, x1, y1]
   function drawLabels() {
     const hasLS = 'letterSpacing' in ctx, zoom = cam.d / fitD, fade = clamp((zoom - .2) / .45, .3, 1);
     const hits = (b, list) => list.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
     ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)';
-    // running skills first, then names on the route and round the selected neuron; a group name under them steps back
-    const named = new Set(routeN), tags = [], boxes = [], grpBoxes = [];
+    // running skills first, then the names round the selected neuron; a group name under them steps back
+    const named = new Set(), tags = [], boxes = [], grpBoxes = [];
     if (sel >= 0) nbr.forEach(j => named.add(j));
     for (const i of runBy.keys()) named.add(i);
     for (const i of named) {
       if (i === sel || !PS[i] || PV[i] < .3 || PX[i] < -50 || PX[i] > W + 50 || PY[i] < -20 || PY[i] > H + 20) continue;
-      const run = ACT[i] > .5, end = i === rFrom || i === rTo, font = `${run || end ? 600 : 500} ${run || end ? 12 : 11}px ${FONT}`;
+      const run = ACT[i] > .5, font = `${run ? 600 : 500} ${run ? 12 : 11}px ${FONT}`;
       ctx.font = font;
       const nw = ctx.measureText(nm(i)).width, who = run && runBy.has(i) ? runBy.get(i).join(', ') : '';
       ctx.font = `500 11px ${FONT}`;
       const ww = who ? ctx.measureText(who).width + 8 : 0;
-      tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, end, who });
+      tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, who });
     }
-    tags.sort((p, q) => (q.run - p.run) || (q.end - p.end) || p.y - q.y); // running first, then the two ends, then top to bottom
+    tags.sort((p, q) => (q.run - p.run) || p.y - q.y); // running first, then top to bottom
     for (const t of tags) { // a name that would sit on another one moves down below it
       for (let n = 0; n < 4; n++) {
         const o = boxes.find(o => t.x - 2 < o[2] && t.x + t.w + 2 > o[0] && t.y - 8 < o[3] && t.y + 8 > o[1]);
@@ -694,25 +672,29 @@
       }
       boxes.push([t.x - 2, t.y - 8, t.x + t.w + 2, t.y + 8]);
     }
-    for (let k = 0; k < GN; k++) { // group names, just above their cluster: identity never rests on colour alone
+    GLB.length = 0;
+    for (let k = 0; k < GN; k++) { // group names, just above their cluster; a click on one shows just that group
       if (!gSize[k] || !proj(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], P4)) continue;
       const lx = P4[0], ly = P4[1] - GR[k] * P4[2] * .9 - 18;
       if (lx < -220 || lx > W + 220 || ly < -40 || ly > H + 40) continue;
-      const t1 = groups[k].name.toUpperCase(), t2 = `${fmt(gSize[k])} skill`;
+      const t1 = glabel(k).toUpperCase(), t2 = plural(gSize[k]);
       if (hasLS) ctx.letterSpacing = '1.6px';
       ctx.font = `600 10.5px ${FONT}`;
       const w1 = ctx.measureText(t1).width;
       if (hasLS) ctx.letterSpacing = '0px';
       ctx.font = `500 10px ${FONT}`;
       const w = Math.max(w1, ctx.measureText(t2).width), box = [lx - w / 2 - 3, ly - 15, lx + w / 2 + 3, ly + 14];
+      const lit = k === hovGroup || k === focusGroup;
       let a = fade * (.55 + .45 * P4[3]);
       if (focusGroup >= 0 && focusGroup !== k) a *= .3;
       if (sel >= 0) a *= .45;
       if (hits(box, boxes)) a *= .35;
+      if (lit) a = 1;
       if (a > .3) grpBoxes.push(box); // a faint group name does not keep neuron names away
+      if (a > .2) GLB.push([k, box[0], box[1], box[2], box[3]]);
       ctx.textAlign = 'center';
       if (hasLS) ctx.letterSpacing = '1.6px';
-      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = `rgba(74,82,94,${(.92 * a).toFixed(3)})`;
+      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = lit ? `rgb(${MONO})` : `rgba(74,82,94,${(.92 * a).toFixed(3)})`;
       say(t1, lx, ly - 7);
       if (hasLS) ctx.letterSpacing = '0px';
       ctx.font = `500 10px ${FONT}`; ctx.fillStyle = `rgba(120,127,138,${(.92 * a).toFixed(3)})`;
@@ -720,7 +702,7 @@
     }
     ctx.textAlign = 'left';
     for (const t of tags) {
-      ctx.font = t.font; ctx.fillStyle = t.run ? `rgb(${MONO})` : t.end ? 'rgba(60,66,76,.95)' : 'rgba(96,103,114,.92)';
+      ctx.font = t.font; ctx.fillStyle = t.run ? `rgb(${MONO})` : 'rgba(96,103,114,.92)';
       say(nm(t.i), t.x, t.y);
       if (t.who) { ctx.font = `500 11px ${FONT}`; ctx.fillStyle = 'rgba(96,103,114,.95)'; say(t.who, t.x + t.nw + 8, t.y); }
     }
@@ -793,6 +775,7 @@
     dirty = true;
   }
   function applyState(st) {
+    if (st.built && D.built && st.built !== D.built) reloadSoon(st.built); // the page was rebuilt: go over to the new one
     sessions = Array.isArray(st.sessions) ? st.sessions : [];
     RUN.fill(0); runBy.clear();
     for (const th of threads.values()) th.live = false;
@@ -804,7 +787,7 @@
       for (let q = 1; q < chain.length; q++) threads.set(chain[q - 1] + '>' + chain[q], { a: chain[q - 1], b: chain[q], live: true });
     }
     renderSessions();
-    if (sel >= 0) { renderRun(sel); measureCard(); }
+    if (sel >= 0) { renderRun(sel); renderRel(sel); measureCard(); }
     dirty = true;
   }
   function onAct(a) { // the moment something happens; the state that follows says what runs
@@ -828,49 +811,72 @@
   };
   const ago = t => {
     const s = Math.max(0, (Date.now() - t) / 1000);
-    return s < 45 ? 'vừa xong' : s < 3600 ? `${Math.max(1, Math.round(s / 60))} phút` : s < 86400 ? `${Math.round(s / 3600)} giờ` : `${Math.round(s / 86400)} ngày`;
+    return s < 45 ? 'just now' : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
   };
-  const STATUS = { busy: 'đang chạy', idle: 'rảnh' };
-  const VIA = { Skill: 'gọi bằng công cụ Skill', '/': 'gọi bằng /', file: 'đọc hoặc sửa file trong skill' };
+  const STATUS = { busy: 'Working', idle: 'Idle' };
+  const VIA = { Skill: 'called with the Skill tool', '/': 'called with a slash command', file: 'a file in it was read or edited' };
+  const FEED = { on: 'Live', wait: 'Connecting…', lost: 'Reconnecting…', off: 'Offline' };
+  function skillChip(i, on, title) { // a skill as a chip that flies to it
+    const b = el('button', 'chip' + (on ? ' on' : ''), nm(i));
+    b.type = 'button'; b.title = title;
+    b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
+    return b;
+  }
+  function pickText(node) { const r = document.createRange(), s = getSelection(); r.selectNodeContents(node); s.removeAllRanges(); s.addRange(r); }
+  function cmdBox(cmd) { // the command that starts the server, and a button that copies it
+    const box = el('div', 'cmd'), code = el('code', '', cmd), b = el('button', 'copy', 'Copy');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(done, () => pickText(code)); else pickText(code);
+    });
+    box.append(code, b);
+    return box;
+  }
   function renderSessions() {
-    const ul = $('sxList'), note = $('sxNote');
+    const ul = $('sxList'), note = $('sxNote'), n = sessions.length, working = sessions.filter(s => s.busy).length;
     ul.replaceChildren(); note.replaceChildren();
-    const nBusy = sessions.filter(s => s.busy).length;
-    $('sxCount').textContent = feed !== 'on' ? '–' : nBusy ? `${nBusy} đang chạy` : 'không phiên nào chạy';
+    $('feed').classList.toggle('on', feed === 'on');
+    $('feedText').textContent = jumping ? 'Server found' : FEED[feed];
+    const c = $('sxCount');
+    c.hidden = feed !== 'on' || !n; c.textContent = n;
+    c.title = `${n} ${n === 1 ? 'session' : 'sessions'}, ${working} working`; c.setAttribute('aria-label', c.title);
     for (const s of sessions) {
-      const li = el('li', 'sx' + (s.busy ? ' busy' : ''));
-      li.append(el('span', 'dot'), el('span', 'nm', s.name),
-        el('span', 'st', `${STATUS[s.status] || s.status || (s.busy ? 'đang chạy' : 'rảnh')} · ${ago(s.since || s.last)}`));
-      const doing = s.busy ? (s.tool ? s.tool.name + (s.tool.detail ? ' · ' + s.tool.detail : '') : 'đang nghĩ…')
-        : (s.skills || []).length ? 'Lượt trước đã dùng:' : '';
-      if (doing) { const d = el('span', 'doing', doing); d.title = doing; li.append(d); }
-      if ((s.skills || []).length) {
+      const li = el('li', 'sx' + (s.busy ? ' busy' : '')), dot = el('span', 'dot');
+      dot.setAttribute('aria-hidden', 'true');
+      li.append(dot, el('span', 'nm', s.name), el('span', 'st num', `${STATUS[s.status] || (s.busy ? 'Working' : 'Idle')} · ${ago(s.since || s.last)}`));
+      if (s.busy) { // what it is doing this moment
+        const d = el('span', 'doing');
+        if (s.tool) {
+          d.append(el('span', 'tool', s.tool.name));
+          if (s.tool.detail) d.append(el('span', 'what', s.tool.detail));
+          d.title = s.tool.name + (s.tool.detail ? ' · ' + s.tool.detail : '');
+        } else d.append(el('span', 'what', 'Thinking…'));
+        li.append(d);
+      }
+      const used = s.skills || [];
+      if (used.length) { // the skills of its turn: ink while it works, grey once the turn is over
         const chips = el('span', 'chips');
-        for (const k of s.skills) {
-          const b = el('button', 'sk' + (s.busy && k.i >= 0 ? ' on' : ''), k.name);
-          b.type = 'button';
-          b.setAttribute('aria-label', `${k.name}, ${s.busy && k.i >= 0 ? 'đang chạy' : k.i >= 0 ? 'đã dùng' : 'không có trong mạng'}`);
-          if (k.i >= 0) {
-            b.title = `${s.busy ? 'Đang chạy' : 'Đã dùng'} · ${VIA[k.via] || ''}${k.n > 1 ? ` · ${k.n} lần` : ''}`;
-            b.addEventListener('click', () => { setFocusGroup(-1, false); select(k.i, true); touched(); });
-          } else { b.disabled = true; b.title = 'Skill này không có trong mạng'; }
-          chips.append(b);
+        if (!s.busy) chips.append(el('span', 'lbl', 'Last turn'));
+        for (const k of used) {
+          const how = (VIA[k.via] || '') + (k.n > 1 ? ` · ${k.n} times` : '');
+          if (k.i >= 0) chips.append(skillChip(k.i, s.busy, (s.busy ? 'Running: ' : 'Used: ') + how));
+          else { const b = el('button', 'chip', k.name); b.type = 'button'; b.disabled = true; b.title = 'Not in the network'; chips.append(b); }
         }
         li.append(chips);
       }
       ul.append(li);
     }
-    if (feed === 'on' && !sessions.length) note.textContent = 'Không có phiên Claude nào đang mở trên máy này.';
-    else if (feed === 'wait') note.textContent = 'Đang nối với server theo dõi…';
-    else if (feed === 'lost') note.textContent = 'Mất kết nối với server theo dõi, đang thử lại…';
-    else if (feed === 'off') {
+    if (feed === 'on' && !n) note.textContent = 'No Claude Code session on this machine.';
+    else if (feed === 'lost' || feed === 'off') {
       const url = `http://127.0.0.1:${LIVE.port}/`, a = el('a', '', url);
       a.href = url;
-      if (jumping) note.append('Server theo dõi đang chạy, đang chuyển sang ', a, '…');
+      if (jumping) note.append('The live server is running. Opening ', a, '…');
       else {
-        note.append(location.protocol === 'file:' ? 'Trang này đang mở thẳng từ file nên chưa thấy các phiên. '
-          : 'Chưa nối được với server theo dõi. ', 'Bật server theo dõi rồi mở ', a, ':');
-        if (LIVE.cmd) note.append(el('br'), el('code', '', LIVE.cmd));
+        note.append(feed === 'lost' ? 'The live server stopped answering; this page reconnects by itself once it runs again. '
+          : location.protocol === 'file:' ? 'Opened from the file, so the sessions do not show here. '
+          : 'The live server is not running. ', feed === 'lost' ? 'To start it:' : 'Start it and this page follows them:');
+        if (LIVE.cmd) note.append(cmdBox(LIVE.cmd));
       }
     }
   }
@@ -878,28 +884,57 @@
     const r = $('cRun'), who = runBy.get(i);
     r.hidden = feed !== 'on';
     r.classList.toggle('on', !!who);
-    r.textContent = who ? `Đang chạy trong phiên ${who.join(', ')}` : 'Không chạy';
+    $('cRunText').textContent = who ? `Running in ${who.join(', ')}` : 'Not running';
   }
   function setFeed(f) {
     feed = f;
     if (f !== 'on') { sessions = []; RUN.fill(0); runBy.clear(); for (const th of threads.values()) th.live = false; }
     renderSessions();
-    if (sel >= 0) { renderRun(sel); measureCard(); }
+    if (sel >= 0) { renderRun(sel); renderRel(sel); measureCard(); }
     dirty = true;
   }
-  function connect() {
+  let es = null, tries = 0, retryTimer = 0, heard = 0;
+  function connect() { // follow the server's feed; when it drops, keep trying, a little slower each time
     if (!/^https?:$/.test(location.protocol)) { setFeed('off'); probe(); return; }
-    setFeed('wait');
-    const es = new EventSource('live');
-    es.addEventListener('state', e => { if (feed !== 'on') feed = 'on'; applyState(JSON.parse(e.data)); });
-    es.addEventListener('act', e => onAct(JSON.parse(e.data)));
-    es.addEventListener('error', () => { if (es.readyState !== 1) setFeed(es.readyState === 2 ? 'off' : 'lost'); });
+    clearTimeout(retryTimer);
+    if (es) es.close();
+    setFeed(tries ? 'lost' : 'wait');
+    const src = es = new EventSource('live');
+    const hear = () => { heard = Date.now(); tries = 0; };
+    src.addEventListener('state', e => { hear(); feed = 'on'; applyState(JSON.parse(e.data)); });
+    src.addEventListener('act', e => { hear(); onAct(JSON.parse(e.data)); });
+    src.addEventListener('ping', hear);
+    src.addEventListener('error', () => {
+      if (src !== es || src.readyState === 1) return;
+      if (feed !== 'lost') setFeed('lost');
+      if (src.readyState === 2) { tries++; retryTimer = setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(4, tries))); }
+    });
   }
-  function probe() { // opened as a file: if the server runs, go over to its copy of the page, which can follow the sessions
+  function watchFeed() { // a feed gone quiet (the server pings every 15 s), say after the computer slept: open it again
+    if (es && feed === 'on' && Date.now() - heard > 45000) { tries = 1; connect(); }
+  }
+  function probe() { // opened as a file: once the server runs, go over to its copy of the page, which follows the sessions
     fetch(`http://127.0.0.1:${LIVE.port}/health`, { mode: 'no-cors', cache: 'no-store' }).then(() => {
       jumping = true; renderSessions();
       location.replace(`http://127.0.0.1:${LIVE.port}/`);
-    }, () => {});
+    }, () => setTimeout(probe, 4000));
+  }
+  const VIEW_KEY = 'skill-net-view', RELOAD_KEY = 'skill-net-reloaded-for';
+  let reloadWait = 0;
+  function reloadSoon(built) { // reload into the rebuilt page, keeping the view; never while typing, never twice for one build
+    if (reloadWait) return;
+    if (document.activeElement instanceof HTMLInputElement) {
+      reloadWait = setTimeout(() => { reloadWait = 0; reloadSoon(built); }, 3000);
+      return;
+    }
+    try {
+      if (sessionStorage.getItem(RELOAD_KEY) === built) return;
+      sessionStorage.setItem(RELOAD_KEY, built);
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ yaw: cam.yaw, pitch: cam.pitch, d: cam.d / fitD, live,
+        sel: sel >= 0 ? nm(sel) : '', group: focusGroup >= 0 ? groups[focusGroup].name : '' }));
+    } catch (e) { return; } // no storage: stay on this copy rather than risk reloading over and over
+    reloadWait = -1;
+    location.reload();
   }
 
   // ---------- camera ----------
@@ -946,14 +981,6 @@
     flyTo(X[i], Y[i], Z[i], Math.min(cam.d, clamp((r + 30) / Math.sin(FOV / 2), fitD * .14, fitD * .3)));
     fly.node = i;
     return true;
-  }
-  function flyToRoute() {
-    if (!route) return;
-    let x = 0, y = 0, z = 0, r = 0;
-    for (const i of route.nodes) { x += X[i]; y += Y[i]; z += Z[i]; }
-    x /= route.nodes.length; y /= route.nodes.length; z /= route.nodes.length;
-    for (const i of route.nodes) r = Math.max(r, Math.hypot(X[i] - x, Y[i] - y, Z[i] - z));
-    flyToBall(x, y, z, r, .3, 1);
   }
   const V3 = new Float64Array(3);
   function panBy(dx, dy) { // drag the target with the pointer, in the plane through it
@@ -1017,12 +1044,20 @@
     return best;
   }
   function touched() { dirty = true; $('hint').style.opacity = '0'; }
-  function hover(mx, my) { // the name of the neuron under the pointer, and the hand cursor
-    const i = pick(mx, my);
-    cv.classList.toggle('hot', i >= 0);
-    if (i < 0 || i === sel) { if (hov >= 0) hideTip(); return; }
-    if (i !== hov) {
-      hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = groups[gp(i)].name + (RUN[i] ? ' · đang chạy' : '');
+  function pickGroup(mx, my) { // a group name drawn over the network, with a little room round it
+    for (let n = GLB.length - 1; n >= 0; n--) {
+      const b = GLB[n];
+      if (mx >= b[1] - 6 && mx <= b[3] + 6 && my >= b[2] - 6 && my <= b[4] + 6) return b[0];
+    }
+    return -1;
+  }
+  function hover(mx, my) { // under the pointer: a group name, which lights up, or a neuron, whose name shows in a tip
+    const g = pickGroup(mx, my), i = g >= 0 ? -1 : pick(mx, my);
+    if (g !== hovGroup) { hovGroup = g; dirty = true; }
+    if ((i < 0 || i === sel) && hov >= 0) hideTip();
+    cv.classList.toggle('hot', g >= 0 || i >= 0);
+    if (i >= 0 && i !== sel && i !== hov) {
+      hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = glabel(gp(i)) + (RUN[i] ? ' · running' : '');
       tip.hidden = false; dirty = true;
     }
   }
@@ -1083,8 +1118,9 @@
       const now = performance.now(), again = now - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14;
       tap = { t: now, x: e.clientX, y: e.clientY };
       if (again) return; // the second click of a double-click: the first one is already flying there
-      const i = pick(e.clientX, e.clientY);
-      if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
+      const g = pickGroup(e.clientX, e.clientY), i = g >= 0 ? -1 : pick(e.clientX, e.clientY);
+      if (g >= 0) setFocusGroup(focusGroup === g ? -1 : g, focusGroup !== g); // a group name: that group alone, or all again
+      else if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
       else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
     } else if (d.pan || performance.now() - d.t > 90) wy = wp = 0; // let go after a pause: no glide
     else if (Math.abs(wy) > 1.2) spinDir = Math.sign(wy); // a flick also sets which way it keeps turning
@@ -1092,195 +1128,174 @@
   };
   cv.addEventListener('pointerup', endPtr);
   cv.addEventListener('pointercancel', endPtr);
-  cv.addEventListener('pointerleave', () => { ptr = null; if (!drag) hideTip(); });
+  cv.addEventListener('pointerleave', () => {
+    ptr = null;
+    if (hovGroup >= 0) { hovGroup = -1; dirty = true; }
+    if (!drag) hideTip();
+  });
   cv.addEventListener('wheel', e => {
     e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     zoomAt(e.clientX, e.clientY, Math.exp(-dy * .0015));
   }, { passive: false });
 
-  // ---------- panels ----------
-  function select(i, go) {
+  // ---------- the opened skill ----------
+  let showVi = true, returnTo = null;
+  function related(i) { // the closest skills first
+    return adj[i].slice().sort((p, q) => links[q[1]][2] - links[p[1]][2] || nm(p[0]).localeCompare(nm(q[0]))).map(a => a[0]);
+  }
+  function renderDesc(i) { // in Vietnamese when there is a translation; the English original is a click away
+    const en = nodes[i][2] || '', vi = nodes[i][3] || '', d = $('cDesc'), useVi = showVi && !!vi;
+    d.textContent = (useVi ? vi : en) || 'This SKILL.md has no description.';
+    d.lang = useVi ? 'vi' : 'en';
+    d.classList.remove('open');
+    $('cMore').textContent = 'More';
+    $('cLang').hidden = !vi; $('cLang').textContent = useVi ? 'Show original' : 'Show Vietnamese';
+    $('cNoVi').hidden = !!vi;
+  }
+  function fitDesc() { // "More" only when the text is cut off
+    const d = $('cDesc');
+    $('cMore').hidden = !d.classList.contains('open') && d.scrollHeight <= d.clientHeight + 1;
+  }
+  function renderRel(i) { // its closest skills as chips, in ink while one of them runs
+    const list = $('cRelList'), rel = related(i), had = list.contains(document.activeElement);
+    list.replaceChildren();
+    for (const j of rel.slice(0, 8)) list.append(skillChip(j, !!RUN[j], glabel(gp(j)) + (RUN[j] ? ' · running' : '')));
+    $('cRelTitle').textContent = rel.length > 8 ? `Related · ${rel.length}` : 'Related';
+    $('cRel').hidden = !rel.length;
+    if (had) card.focus({ preventScroll: true });
+  }
+  function select(i, go, from) {
+    const inside = card.contains(document.activeElement);
     sel = i; nbr = new Set(i >= 0 ? adj[i].map(a => a[0]) : []); dirty = true;
     hideTip();
-    if (i < 0) { card.hidden = true; return; }
-    const g = gp(i), d = nodes[i][2] || '';
-    $('cName').textContent = nm(i);
-    $('cGroup').textContent = groups[g].name;
-    $('cMeta').textContent = `${deg[i]} khớp nối · nguồn ${groups[g].source}`;
-    $('cDesc').textContent = d || 'SKILL.md không có mô tả.';
-    $('cDesc').classList.remove('open');
-    $('cMore').textContent = 'Xem thêm'; $('cMore').hidden = d.length < 170;
-    $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
-    renderRun(i);
-    card.hidden = false; measureCard();
-    if (go) flyToNeuron(i);
-  }
-  function setFocusGroup(k, go = true) {
-    focusGroup = k; dirty = true;
-    document.querySelectorAll('.lg').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.g === k)));
-    if (k >= 0) {
-      select(-1);
-      if (go) flyToBall(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], GR[k], .22, 1);
-    }
-  }
-  function shortest(a, b) { // fewest steps; among equals, the most similar pairs
-    const dist2 = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), via = new Int32Array(N).fill(-1), done = new Uint8Array(N);
-    dist2[a] = 0;
-    for (;;) {
-      let u = -1, best = Infinity;
-      for (let i = 0; i < N; i++) if (!done[i] && dist2[i] < best) { best = dist2[i]; u = i; }
-      if (u < 0 || u === b) break;
-      done[u] = 1;
-      for (const [v, k] of adj[u]) {
-        const c = best + 1 + (100 - links[k][2]) * 1e-5;
-        if (c < dist2[v]) { dist2[v] = c; prev[v] = u; via[v] = k; }
-      }
-    }
-    if (!isFinite(dist2[b])) return null;
-    const ns = [b], ls = [];
-    for (let v = b; v !== a; v = prev[v]) { ls.push(via[v]); ns.push(prev[v]); }
-    return { nodes: ns.reverse(), links: ls.reverse() };
-  }
-  function setRoute(a, b) {
-    rFrom = a; rTo = b;
-    route = a >= 0 && b >= 0 ? shortest(a, b) : null;
-    routeL = new Set(route ? route.links : []); routeN = new Set(route ? route.nodes : []);
-    $('routePanel').hidden = a < 0 && b < 0; // the route readout only once a route is being picked
-    $('from').value = a >= 0 ? nm(a) : ''; $('to').value = b >= 0 ? nm(b) : '';
-    $('fromCode').textContent = a >= 0 ? code(gp(a)) : '---'; $('toCode').textContent = b >= 0 ? code(gp(b)) : '---';
-    renderReadout(); renderTrace(); dirty = true;
-  }
-  function svgEl(tag, attrs) {
-    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const k in attrs) e.setAttribute(k, attrs[k]);
-    return e;
-  }
-  function renderReadout() {
-    const svg = $('spark');
-    svg.replaceChildren();
-    $('axFrom').textContent = rFrom >= 0 ? nm(rFrom) : ''; $('axTo').textContent = rTo >= 0 ? nm(rTo) : '';
-    if (!route) {
-      $('hops').textContent = '–'; $('avg').textContent = '–';
-      $('routeSub').textContent = rFrom >= 0 && rTo >= 0 ? 'Hai skill này không có đường truyền qua các skill gần nghĩa.' : 'Chọn hai skill để xem tín hiệu đi qua những nơ-ron nào.';
+    if (i < 0) {
+      card.hidden = true;
+      if (inside) (returnTo && returnTo.isConnected ? returnTo : cv).focus({ preventScroll: true });
+      returnTo = null;
       return;
     }
-    const n = route.links.length, sims = route.links.map(k => links[k][2]);
-    $('hops').textContent = n;
-    $('routeSub').textContent = `${nm(rFrom)} → ${nm(rTo)} · ${route.nodes.length} nơ-ron · ${new Set(route.nodes.map(gp)).size} cụm`;
-    $('avg').textContent = n ? Math.round(sims.reduce((s, v) => s + v, 0) / n) + '%' : '–';
-    if (!n) return;
-    const base = 48, top = Math.max(...sims, 1) * 1.15; // zero baseline, highest step near the top
-    const pts = sims.map((v, i) => [n === 1 ? 150 : 8 + i * 284 / (n - 1), base - v / top * 40]);
-    const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
-    const defs = svgEl('defs', {}), lg = svgEl('linearGradient', { id: 'sg', x1: 0, x2: 0, y1: 0, y2: 1 });
-    lg.append(svgEl('stop', { offset: 0, 'stop-color': '#111418', 'stop-opacity': .12 }), svgEl('stop', { offset: 1, 'stop-color': '#111418', 'stop-opacity': 0 }));
-    defs.append(lg); svg.append(defs);
-    svg.append(svgEl('line', { x1: 0, x2: 300, y1: base, y2: base, stroke: 'rgba(17,20,24,.15)', 'stroke-width': 1 }));
-    if (n > 1) svg.append(svgEl('path', { d: `${d}L${pts[n - 1][0]},${base}L${pts[0][0]},${base}Z`, fill: 'url(#sg)' }));
-    svg.append(svgEl('path', { d, fill: 'none', stroke: '#111418', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
-    pts.forEach((p, i) => {
-      const k = route.links[i], hit = svgEl('g', {}), t = svgEl('title', {});
-      t.textContent = `Bước ${i + 1}: ${nm(route.nodes[i])} → ${nm(route.nodes[i + 1])} · giống ${sims[i]}%` + (links[k][3] ? ` · từ chung: ${links[k][3]}` : '');
-      hit.append(t, svgEl('circle', { cx: p[0], cy: p[1], r: 9, fill: 'transparent' }), svgEl('circle', { cx: p[0], cy: p[1], r: 2.8, fill: '#fff', stroke: '#111418', 'stroke-width': 1.5 }));
-      svg.append(hit);
-    });
+    const g = gp(i);
+    $('cName').textContent = nm(i);
+    $('cSub').textContent = `${glabel(g)} · ${groups[g].source}`;
+    renderDesc(i); renderRel(i); renderRun(i);
+    $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
+    if (card.hidden) { card.hidden = false; card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); }
+    fitDesc(); measureCard();
+    if (from) returnTo = from;
+    if (from || inside) card.focus({ preventScroll: true });
+    if (go) flyToNeuron(i);
   }
-  function renderTrace() {
-    const ol = $('hopList');
-    ol.replaceChildren();
-    $('hopCount').textContent = route ? `${route.links.length} bước` : '–';
-    if (!route) return;
-    route.nodes.forEach((i, h) => {
-      const li = document.createElement('li'), b = document.createElement('button');
-      b.type = 'button'; b.className = 'hop' + (h === 0 || h === route.nodes.length - 1 ? ' end' : '');
-      const dot = document.createElement('span'); dot.className = 'dot';
-      const name = document.createElement('span'); name.className = 'nm'; name.textContent = nm(i);
-      const small = document.createElement('small'); small.textContent = groups[gp(i)].name; name.append(small);
-      const val = document.createElement('span'); val.className = 'val num';
-      if (h === 0) { val.textContent = 'đầu'; b.title = 'Điểm đầu'; }
-      else {
-        const k = route.links[h - 1];
-        val.textContent = links[k][2] + '%';
-        b.title = `Giống bước trước ${links[k][2]}%` + (links[k][3] ? ` · từ chung: ${links[k][3]}` : '');
-      }
-      b.append(dot, name, val);
-      b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
-      li.append(b); ol.append(li);
-    });
-  }
-  function renderLegend() {
-    const ul = $('legend');
-    groups.forEach((g, k) => {
-      const li = document.createElement('li'), b = document.createElement('button');
-      b.type = 'button'; b.className = 'lg'; b.dataset.g = k; b.setAttribute('aria-pressed', 'false');
-      b.style.setProperty('--c', g.color); b.title = `Nguồn: ${g.source}`;
-      b.setAttribute('aria-label', `${g.name}, ${gSize[k]} skill`);
-      const sw = document.createElement('span'); sw.className = 'sw';
-      const t = document.createElement('span'); t.className = 't'; t.textContent = g.name;
-      const n = document.createElement('span'); n.className = 'n num'; n.textContent = fmt(gSize[k]);
-      b.append(sw, t, n);
-      b.addEventListener('click', () => { setFocusGroup(focusGroup === k ? -1 : k); touched(); });
-      li.append(b); ul.append(li);
-    });
+  function setFocusGroup(k, go = true) { // one group on its own: the others step back
+    focusGroup = k; dirty = true;
+    $('focusChip').hidden = k < 0;
+    if (k < 0) return;
+    $('fcName').textContent = glabel(k); $('fcCount').textContent = plural(gSize[k]);
+    select(-1);
+    if (go) flyToBall(GC[k * 3], GC[k * 3 + 1], GC[k * 3 + 2], GR[k], .22, 1);
   }
   function resetView() {
     select(-1); setFocusGroup(-1, false);
     flyTo(0, 0, 0, fitD, PITCH0); touched();
   }
   const ICON_PAUSE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>';
-  const ICON_PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4c0 .5.5.8.9.5l6.5-4.2c.4-.3.4-.8 0-1.1L3.9 1.3c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>';
+  const ICON_PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 1.8v8.4c0 .5.5.8.9.5l6.5-4.2c.4-.3.4-.8 0-1.1L4.3 1.3c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>';
   function setLive(on) {
     live = on;
     const b = $('zLive');
     b.innerHTML = on ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Dừng xoay' : 'Cho mạng quay tiếp';
+    b.title = on ? 'Stop turning (Space)' : 'Turn again (Space)';
     dirty = true;
   }
+
+  // ---------- search: a skill by its name or words in its description, or a group ----------
+  const q = $('q'), res = $('results');
+  let hits = [], hitAt = -1;
+  function findHits(v) {
+    v = v.trim().toLowerCase();
+    if (!v) return [];
+    const out = [];
+    for (let k = 0; k < GN; k++) {
+      const at = glabel(k).toLowerCase().indexOf(v);
+      if (gSize[k] && at >= 0) out.push({ g: k, rank: at ? 3 : 1, at, name: glabel(k) });
+    }
+    for (let i = 0; i < N; i++) {
+      const n = nm(i), at = n.toLowerCase().indexOf(v);
+      if (at >= 0) out.push({ i, rank: n.length === v.length ? 0 : at ? 2 : 1, at, name: n });
+      else if (v.length > 2 && ((nodes[i][2] || '').toLowerCase().includes(v) || (nodes[i][3] || '').toLowerCase().includes(v))) {
+        out.push({ i, rank: 4, at: -1, name: n });
+      }
+    }
+    out.sort((a, b) => a.rank - b.rank || (b.g !== undefined) - (a.g !== undefined) || a.name.length - b.name.length || a.name.localeCompare(b.name));
+    return out.slice(0, 8).map(h => Object.assign(h, { len: v.length }));
+  }
+  function showHits() {
+    res.replaceChildren();
+    hits.forEach((h, n) => {
+      const li = el('li'), name = el('span', 'n');
+      li.id = 'hit' + n; li.setAttribute('role', 'option');
+      if (h.at >= 0) name.append(h.name.slice(0, h.at), el('mark', '', h.name.slice(h.at, h.at + h.len)), h.name.slice(h.at + h.len));
+      else name.textContent = h.name;
+      if (h.i !== undefined && RUN[h.i]) li.classList.add('on');
+      li.append(name, el('span', 'g', h.g !== undefined ? `Group · ${plural(gSize[h.g])}` : glabel(gp(h.i)) + (h.at < 0 ? ' · in description' : '')));
+      li.addEventListener('pointerdown', e => { e.preventDefault(); pickHit(n); });
+      li.addEventListener('pointermove', () => { if (hitAt !== n) { hitAt = n; markHit(); } });
+      res.append(li);
+    });
+    if (!hits.length) { const li = el('li', 'empty', 'No skill or group matches'); li.setAttribute('aria-disabled', 'true'); res.append(li); }
+    const open = !!q.value.trim() && document.activeElement === q;
+    res.hidden = !open; q.setAttribute('aria-expanded', String(open));
+    markHit();
+  }
+  function markHit() {
+    hits.forEach((h, n) => { const li = $('hit' + n); if (li) li.setAttribute('aria-selected', String(n === hitAt)); });
+    const cur = hitAt >= 0 ? $('hit' + hitAt) : null;
+    if (cur) { q.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); }
+    else q.removeAttribute('aria-activedescendant');
+  }
+  function pickHit(n) {
+    const h = hits[n];
+    if (!h) return;
+    q.value = ''; hits = []; hitAt = -1; showHits();
+    if (h.g !== undefined) { q.blur(); setFocusGroup(h.g); }
+    else { setFocusGroup(-1, false); select(h.i, true, q); }
+    touched();
+  }
+  q.addEventListener('input', () => { hits = findHits(q.value); hitAt = hits.length ? 0 : -1; showHits(); });
+  q.addEventListener('focus', () => { if (q.value.trim()) { hits = findHits(q.value); showHits(); } });
+  q.addEventListener('blur', () => { res.hidden = true; q.setAttribute('aria-expanded', 'false'); });
+  q.addEventListener('keydown', e => {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
+      e.preventDefault(); hitAt = (hitAt + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; markHit();
+    } else if (e.key === 'Enter') { e.preventDefault(); pickHit(hitAt >= 0 ? hitAt : 0); }
+    else if (e.key === 'Escape') { e.stopPropagation(); if (q.value) { q.value = ''; hits = []; showHits(); } else q.blur(); }
+  });
+
+  const FOLD_KEY = 'skill-net-sessions-folded';
+  function foldSessions(fold) { // the panel down to its title bar, and the next visit opens it the same way
+    $('sessions').classList.toggle('folded', fold); $('sxBody').hidden = fold;
+    const b = $('sxFold'), say = fold ? 'Show the sessions' : 'Hide the sessions';
+    b.setAttribute('aria-expanded', String(!fold)); b.setAttribute('aria-label', say); b.title = say;
+    try { localStorage.setItem(FOLD_KEY, fold ? '1' : '0'); } catch (e) { /* no storage: it opens next time */ }
+  }
+  $('sxFold').addEventListener('click', () => foldSessions(!$('sxBody').hidden));
+  try { if (localStorage.getItem(FOLD_KEY) === '1') foldSessions(true); } catch (e) { /* no storage */ }
 
   $('cClose').addEventListener('click', () => select(-1));
   $('cMore').addEventListener('click', () => {
     const open = $('cDesc').classList.toggle('open');
-    $('cMore').textContent = open ? 'Thu gọn' : 'Xem thêm'; measureCard();
+    $('cMore').textContent = open ? 'Less' : 'More'; fitDesc(); measureCard();
   });
-  $('cFrom').addEventListener('click', () => { if (sel >= 0) setRoute(sel, rTo); });
-  $('cTo').addEventListener('click', () => { if (sel >= 0) setRoute(rFrom, sel); });
+  $('cLang').addEventListener('click', () => { showVi = !showVi; if (sel >= 0) { renderDesc(sel); fitDesc(); measureCard(); } });
+  $('fcClear').addEventListener('click', () => { setFocusGroup(-1, false); touched(); });
   $('zIn').addEventListener('click', () => zoomCenter(1.35));
   $('zOut').addEventListener('click', () => zoomCenter(1 / 1.35));
   $('zReset').addEventListener('click', resetView);
   $('zLive').addEventListener('click', () => setLive(!live));
-  $('swap').addEventListener('click', () => { setRoute(rTo, rFrom); touched(); });
-  $('traceBtn').addEventListener('click', () => {
-    const l = $('hopList'), open = l.hidden; l.hidden = !open; $('traceBtn').setAttribute('aria-expanded', String(open));
-  });
-  $('groupsBtn').addEventListener('click', () => {
-    const p = $('groupsPanel'), open = p.hidden; p.hidden = !open; $('groupsBtn').setAttribute('aria-expanded', String(open));
-  });
-  $('colorBy').addEventListener('change', e => {
-    colorBy = e.target.checked; $('legend').classList.toggle('colored', colorBy); dirty = true;
-  });
-  const q = $('q');
-  const searchGo = () => {
-    const i = findSkill(q.value);
-    if (i >= 0) { q.value = nm(i); setFocusGroup(-1, false); select(i, true); touched(); }
-  };
-  q.addEventListener('change', searchGo);
-  q.addEventListener('keydown', e => { if (e.key === 'Enter') searchGo(); });
-  for (const [id, isFrom] of [['from', true], ['to', false]]) {
-    const inp = $(id);
-    inp.addEventListener('focus', () => inp.select());
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
-    inp.addEventListener('change', () => {
-      const i = findSkill(inp.value), cur = isFrom ? rFrom : rTo;
-      if (i < 0) { inp.value = cur >= 0 ? nm(cur) : ''; return; }
-      if (isFrom) setRoute(i, rTo); else setRoute(rFrom, i);
-      flyToRoute(); touched();
-    });
-  }
   addEventListener('keydown', e => {
-    const typing = e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';
+    const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'Escape') {
-      if (typing) e.target.blur(); else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
+      if (typing) e.target.blur(); else if (sel >= 0) select(-1); else if (focusGroup >= 0) setFocusGroup(-1, false);
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1298,6 +1313,20 @@
   });
   addEventListener('resize', resize);
 
+  function restoreView() { // after reloading into a rebuilt page: the view from before
+    let v = null;
+    try { v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); sessionStorage.removeItem(VIEW_KEY); } catch (e) { /* none */ }
+    if (!v) return;
+    cam.yaw = Number.isFinite(v.yaw) ? v.yaw : YAW0;
+    cam.pitch = clamp(Number.isFinite(v.pitch) ? v.pitch : PITCH0, -PMAX, PMAX);
+    cam.d = clamp((Number.isFinite(v.d) ? v.d : 1) * fitD, minD(), maxD());
+    if (v.live === false) setLive(false);
+    const k = groups.findIndex(g => g.name === v.group);
+    if (k >= 0) setFocusGroup(k, false);
+    const i = v.sel ? byName.get(String(v.sel).toLowerCase()) : undefined;
+    if (i !== undefined) select(i, true);
+    $('hint').style.opacity = '0';
+  }
   function init() {
     try {
       if (!loadLayout()) { layout(); saveLayout(); }
@@ -1305,20 +1334,19 @@
       cam.d = fitD;
       ctx.font = `500 10.5px ${FONT}`;
       for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
-      const dl = $('names');
-      for (const n of [...nodes].map(n => n[0]).sort()) { const o = document.createElement('option'); o.value = n; dl.append(o); }
-      $('sSkills').textContent = fmt(N); $('sLinks').textContent = fmt(L); $('sGroups').textContent = fmt(GN);
-      $('sCross').textContent = fmt(CROSS.reduce((s, v) => s + v, 0));
-      $('gCount').textContent = GN;
-      renderLegend(); setLive(live);
-      setRoute(-1, -1); // no made-up signal on the way in: what moves is what the sessions do
+      setLive(live);
+      restoreView(); // nothing made up on the way in: what moves is what the sessions do
       ready = true;
       $('status').remove();
       connect();
-      setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 20000); // "3 phút" moves on
+      setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 15000); // "3 min" moves on
+      if (/^https?:$/.test(location.protocol)) {
+        setInterval(watchFeed, 10000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && feed !== 'on') { tries = 1; connect(); } });
+      }
       requestAnimationFrame(t => { last = t; frame(t); });
     } catch (err) {
-      $('status').textContent = 'Không dựng được mạng nơ-ron: ' + err.message;
+      $('status').textContent = 'Could not build the network: ' + err.message;
       console.error(err);
     }
   }
