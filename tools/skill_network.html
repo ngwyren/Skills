@@ -147,20 +147,57 @@
     border: 1px solid var(--hair); font-size: 12px; white-space: nowrap; }
   .tip small { color: var(--ink-3); margin-left: 7px; font-size: 11px; }
   .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-2); font-size: 12.5px; letter-spacing: .02em; }
+  .card .run { margin: -2px 0 8px; font-size: 11.5px; color: var(--ink-3); }
+  .card .run.on { color: var(--ink); font-weight: 600; }
 
+  /* the Claude sessions on this machine: working ones in ink, the rest grey */
+  .sessions { left: 26px; top: 20px; width: 292px; }
+  .sx-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .sx-head .count { margin-left: auto; }
+  #sxList { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; scrollbar-width: thin;
+    scrollbar-color: rgba(17, 20, 24, .22) transparent; }
+  .sx { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; padding: 6px 0;
+    color: var(--ink-3); }
+  .sx + .sx { border-top: 1px solid rgba(17, 20, 24, .07); }
+  .sx .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .sx.busy { color: var(--ink); }
+  .sx.busy .dot { background: currentColor; }
+  .sx .nm { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx .st { font-size: 11px; white-space: nowrap; color: var(--ink-3); }
+  .sx .doing { grid-column: 2 / 4; margin-top: 1px; font-size: 11.5px; color: var(--ink-2); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .sx:not(.busy) .doing { color: var(--ink-3); }
+  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .sk { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hair); background: none; color: var(--ink-3);
+    font-size: 11px; line-height: 1.5; }
+  .sk:hover { color: var(--ink); border-color: rgba(17, 20, 24, .38); }
+  .sk.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .sk.on:hover { background: #2c323b; }
+  .sk:disabled { cursor: default; color: var(--ink-3); border-style: dashed; }
+  .sx-note { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  .sx-note:empty { display: none; }
+  .sx-note code { font: 10.5px ui-monospace, Consolas, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
+  .sx-note a { color: var(--ink); }
+  .sx-key { display: flex; gap: 14px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--hair); font-size: 11px;
+    color: var(--ink-3); }
+  .sx-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+
+  @media (max-width: 1100px) { .hint { display: none; } } /* no room beside the stats */
   @media (max-width: 900px) { .readout { display: none; } }
   @media (max-width: 760px) {
-    .search, .stats, .hint, .scrim { display: none; }
+    .search, .stats, .hint, .scrim, .sx-key { display: none; }
     .left { right: 26px; width: auto; bottom: 70px; }
     .route-pill input { width: 92px; }
+    .sessions { top: 66px; left: 14px; right: 14px; width: auto; }
+    #sxList { max-height: 22vh; }
   }
-  @media (max-height: 640px) { .readout { display: none; } }
+  @media (max-height: 640px) { .readout { display: none; } #sxList { max-height: 26vh; } }
 </style>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Mạng nơ-ron skill ba chiều: mỗi chấm đen là một skill, skill cùng nhóm tụ thành một cụm; đường mảnh nối hai skill gần nghĩa và có xung thần kinh chạy qua. Mạng luôn tự quay chậm. Kéo để xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần và xem skill; phím mũi tên cũng xoay được."></canvas>
+  aria-label="Mạng nơ-ron skill ba chiều: mỗi chấm là một skill, skill cùng nhóm tụ thành một cụm, đường mảnh nối hai skill gần nghĩa. Skill mà một phiên Claude đang dùng có màu đen, skill không chạy màu xám; danh sách các phiên nằm ở góc trên bên trái. Mạng luôn tự quay chậm. Kéo để xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần và xem skill; phím mũi tên cũng xoay được."></canvas>
 
 <div class="scrim l" aria-hidden="true"></div><div class="scrim r" aria-hidden="true"></div>
 <h1 class="sr-only">Mạng nơ-ron skill</h1>
@@ -173,7 +210,14 @@
 <label class="ui pill search"><span aria-hidden="true">⌕</span><input id="q" list="names" autocomplete="off" spellcheck="false" placeholder="Tìm skill" aria-label="Tìm skill"><kbd>/</kbd></label>
 <datalist id="names"></datalist>
 
-<div class="ui left">
+<section class="ui sessions" id="sessions" aria-label="Các phiên Claude trên máy này">
+  <div class="sx-head"><span>Phiên Claude</span><span class="count num" id="sxCount">–</span></div>
+  <ul id="sxList"></ul>
+  <p class="sx-note" id="sxNote" aria-live="polite"></p>
+  <div class="sx-key" aria-hidden="true"><span><i style="background: var(--ink)"></i>đang chạy</span><span><i style="background: #b3b9c2"></i>không chạy</span></div>
+</section>
+
+<div class="ui left" id="routePanel" hidden>
   <section class="readout" aria-live="polite">
     <div class="big"><span class="num" id="hops">–</span><span class="unit">bước</span></div>
     <p class="sub" id="routeSub"></p>
@@ -213,6 +257,7 @@
 <div class="ui card" id="card" hidden role="dialog" aria-labelledby="cName">
   <div class="card-head"><strong id="cName"></strong><span class="chip" id="cGroup"></span><button class="x" id="cClose" type="button" aria-label="Đóng">×</button></div>
   <p class="meta" id="cMeta"></p>
+  <p class="run" id="cRun" hidden></p>
   <p class="desc" id="cDesc"></p>
   <button class="more" id="cMore" type="button">Xem thêm</button>
   <div class="acts">
@@ -255,7 +300,9 @@
                   'Tự viết': 'TỰ', Motion: 'MOT', Archify: 'ARC', 'Khác': 'KHÁC' };
   const code = g => CODES[groups[g].name] || groups[g].name.slice(0, 3).toUpperCase();
   const GRGB = groups.map(g => [1, 3, 5].map(o => parseInt(g.color.slice(o, o + 2), 16)).join(','));
-  const MONO = '17,20,24'; // the ink: neurons, links and names are near-black on white
+  const MONO = '17,20,24'; // the ink: a skill that a working session is using
+  const GREY = '150,157,167'; // everything that is not running
+  const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
   const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
     encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
   const fileUri = i => D.repo + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
@@ -400,31 +447,11 @@
     const a = links[k][0], b = links[k][1], u = 1 - t, p = u * u, q = 2 * u * t, r = t * t;
     o[0] = p * X[a] + q * QX[k] + r * X[b]; o[1] = p * Y[a] + q * QY[k] + r * Y[b]; o[2] = p * Z[a] + q * QZ[k] + r * Z[b];
   }
-  const DM = 900, MX = new Float32Array(DM), MY = new Float32Array(DM), MZ = new Float32Array(DM), MB = new Float32Array(DM);
-  const DA = new Float32Array(N);
-  function buildDust() { // faint motes in the space around the network: they show depth as it turns
-    const rand = rng(23);
-    for (let i = 0; i < DM; i++) {
-      const u = rand() * 2 - 1, t = rand() * TAU, s = Math.sqrt(1 - u * u), r = R * (.3 + 1.6 * Math.cbrt(rand()));
-      MX[i] = r * s * Math.cos(t); MY[i] = r * u * .8; MZ[i] = r * s * Math.sin(t); MB[i] = .25 + .75 * rand();
-    }
-    for (let i = 0; i < N; i++) DA[i] = rand() * TAU;
-  }
+  const DA = new Float32Array(N); // which way each neuron's dendrites point
+  function turnDendrites() { const rand = rng(23); for (let i = 0; i < N; i++) DA[i] = rand() * TAU; }
 
-  // ---------- sprites ----------
-  function sprite(rgb, size, stops) { // a round spot, [offset, alpha] from the middle out
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'), h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
-    for (const [o, a] of stops) gr.addColorStop(o, `rgba(${rgb},${a})`);
-    g.fillStyle = gr; g.fillRect(0, 0, size, size);
-    return c;
-  }
-  const BODY = [[0, .34], [.3, .3], [.44, .1], [.7, .02], [1, 0]]; // a cell body: a soft grey disc round the dark core
-  const DOT = [[0, 1], [.28, .92], [.42, .3], [.66, .05], [1, 0]]; // a pulse: a small dark dot
-  const BLOOM = [[0, .4], [.3, .24], [.62, .06], [1, 0]]; // a neuron that fires: a short grey bloom
-  const SPR_MONO = sprite(MONO, 64, BODY), SPR_PULSE = sprite(MONO, 32, DOT), SPR_FLASH = sprite(MONO, 64, BLOOM);
-  const SPR_COMET = sprite(MONO, 64, DOT), SPR_G = GRGB.map(c => sprite(c, 64, BODY.map(([o, a]) => [o, a * 1.6])));
-  const GCORE = GRGB.map(c => c.split(',').map(v => Math.round(+v * .62)).join(',')); // group colours, darker for the cores
+  // ---------- shapes: crisp dots and lines only, nothing soft ----------
+  const GCORE = GRGB.map(c => mix(c, '255,255,255', .25)); // tinted by group, when that is switched on
   const DEND = new Map();
   function dendrites(rgb, v) { // a few branching dendrites around a soma, drawn once per colour and variant
     const key = rgb + '/' + v;
@@ -462,9 +489,6 @@
     const g = sky.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    const v = g.createRadialGradient(CX0, CY0, Math.min(W, H) * .25, CX0, CY0, Math.max(W, H) * .75);
-    v.addColorStop(0, 'rgba(17,20,24,0)'); v.addColorStop(1, 'rgba(17,20,24,.045)'); // the corners a touch grey
-    g.fillStyle = v; g.fillRect(0, 0, W, H);
   }
   function measureCard() { if (!card.hidden) { cardW = card.offsetWidth; cardH = card.offsetHeight; } }
 
@@ -498,6 +522,7 @@
   // ---------- drawing ----------
   const focusOn = () => sel >= 0 || focusGroup >= 0;
   const isOn = i => !focusOn() || i === sel || nbr.has(i) || routeN.has(i) || (focusGroup >= 0 && gp(i) === focusGroup);
+  const coreR = (i, sc) => clamp((1.6 + Math.sqrt(deg[i]) * .5) * sc, .9, 12); // the dot a neuron is drawn as
   function draw(now) {
     setView();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -507,48 +532,17 @@
       if (proj(X[i], Y[i], Z[i], P4)) { PX[i] = P4[0]; PY[i] = P4[1]; PS[i] = P4[2]; PF[i] = P4[3]; PV[i] = nearFade(FL / P4[2]); }
       else PS[i] = 0;
     }
-    drawHalo();
-    drawDust(now);
-    drawLinks(now);
-    drawPulses();
+    drawLinks();
+    drawThreads();
     drawSomas();
-    drawComet();
     drawRings(now);
+    drawSignals(now);
     drawLabels();
     if (ptr && !drag && !pinch) hover(ptr[0], ptr[1]); // the network turns under a still pointer
     placeCard(); placeTip();
   }
-  function drawHalo() { // a faint shade around the middle of the network
-    if (!proj(0, 0, 0, P4)) return;
-    const r = R * P4[2] * 1.25, g = ctx.createRadialGradient(P4[0], P4[1], 0, P4[0], P4[1], r);
-    g.addColorStop(0, 'rgba(17,20,24,.03)'); g.addColorStop(.6, 'rgba(17,20,24,.012)'); g.addColorStop(1, 'rgba(17,20,24,0)');
-    ctx.fillStyle = g; ctx.fillRect(P4[0] - r, P4[1] - r, 2 * r, 2 * r);
-  }
-  const sparks = [];
-  function drawDust(now) {
-    const band = [new Path2D(), new Path2D(), new Path2D()];
-    for (let i = 0; i < DM; i++) {
-      if (!proj(MX[i], MY[i], MZ[i], P4)) continue;
-      const x = P4[0], y = P4[1];
-      if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
-      const s = clamp(P4[2] * 1.6, .7, 2.6);
-      band[Math.min(2, (P4[3] * MB[i] * 3) | 0)].rect(x - s / 2, y - s / 2, s, s);
-    }
-    ['rgba(17,20,24,.06)', 'rgba(17,20,24,.12)', 'rgba(17,20,24,.22)'].forEach((c, q) => { ctx.fillStyle = c; ctx.fill(band[q]); });
-    if (!live) return;
-    while (sparks.length < 24) sparks.push({ i: (Math.random() * DM) | 0, t0: now + Math.random() * 1600, d: 500 + Math.random() * 900 });
-    for (let q = sparks.length - 1; q >= 0; q--) { // motes flicker now and then
-      const sp = sparks[q], u = (now - sp.t0) / sp.d;
-      if (u >= 1) { sparks.splice(q, 1); continue; }
-      if (u < 0 || !proj(MX[sp.i], MY[sp.i], MZ[sp.i], P4)) continue;
-      const s = clamp(P4[2] * 9, 4, 12);
-      ctx.globalAlpha = Math.sin(Math.PI * u) * .4 * P4[3];
-      ctx.drawImage(SPR_PULSE, P4[0] - s / 2, P4[1] - s / 2, s, s);
-    }
-    ctx.globalAlpha = 1;
-  }
   const BANDS = 4;
-  function drawLinks(now) {
+  function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
     const focus = focusOn(), nc = colorBy ? GN : 1, base = [], cross = [];
     for (let b = 0; b < BANDS; b++) { base.push(Array.from({ length: nc }, () => new Path2D())); cross.push(new Path2D()); }
     const dim = new Path2D(), hot = new Path2D(), rt = new Path2D();
@@ -569,124 +563,129 @@
       p.moveTo(x0, y0); p.quadraticCurveTo(qx, qy, x1, y1);
     }
     ctx.lineCap = 'round';
-    ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(17,20,24,.05)'; ctx.stroke(dim);
-    for (let f = 0; f < BANDS; f++) { // far links thin and faint, near ones darker
-      const t = (f + .5) / BANDS, al = (.06 + .44 * t * t) * (focus ? .85 : 1);
-      ctx.lineWidth = .55 + .75 * t;
-      for (let g = 0; g < nc; g++) { ctx.strokeStyle = `rgba(${colorBy ? GRGB[g] : MONO},${al.toFixed(3)})`; ctx.stroke(base[f][g]); }
-      ctx.strokeStyle = `rgba(${colorBy ? '120,126,136' : '70,76,86'},${(al * .8).toFixed(3)})`; ctx.stroke(cross[f]);
+    ctx.lineWidth = .7; ctx.strokeStyle = `rgba(${GREY},.12)`; ctx.stroke(dim);
+    for (let f = 0; f < BANDS; f++) { // far links thin and pale, near ones a little stronger
+      const t = (f + .5) / BANDS, al = (.16 + .4 * t * t) * (focus ? .85 : 1);
+      ctx.lineWidth = .55 + .7 * t;
+      for (let g = 0; g < nc; g++) { ctx.strokeStyle = `rgba(${colorBy ? GCORE[g] : GREY},${al.toFixed(3)})`; ctx.stroke(base[f][g]); }
+      ctx.strokeStyle = `rgba(${GREY},${(al * .75).toFixed(3)})`; ctx.stroke(cross[f]);
     }
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(17,20,24,.07)'; ctx.stroke(hot);
-    ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(17,20,24,.8)'; ctx.stroke(hot);
-    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(17,20,24,.08)'; ctx.stroke(rt);
-    ctx.lineWidth = 1.8; ctx.strokeStyle = 'rgba(17,20,24,.9)'; ctx.stroke(rt);
-    if (route && live && !RM) { // gaps marching along the route
-      ctx.setLineDash([5, 11]); ctx.lineDashOffset = -now * .035;
-      ctx.lineWidth = 2.4; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.stroke(rt);
-      ctx.setLineDash([]);
+    ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(96,103,114,.75)'; ctx.stroke(hot);
+    ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(74,82,94,.9)'; ctx.stroke(rt); ctx.setLineDash([]);
+  }
+  const TQ = new Float64Array(3);
+  function threadCtl(a, b, o) { // the bend of the arc from skill a to skill b: away from the middle of the network
+    const mx = (X[a] + X[b]) / 2, my = (Y[a] + Y[b]) / 2, mz = (Z[a] + Z[b]) / 2;
+    const d = Math.hypot(X[b] - X[a], Y[b] - Y[a], Z[b] - Z[a]), m = Math.hypot(mx, my, mz), k = (d * .3 + 12) / (m || 1);
+    if (m < 1) { o[0] = mx; o[1] = my + d * .3 + 12; o[2] = mz; } else { o[0] = mx * (1 + k); o[1] = my * (1 + k); o[2] = mz * (1 + k); }
+  }
+  function threadPt(a, b, t, o) { // the point at t along that arc
+    threadCtl(a, b, TQ);
+    const u = 1 - t, p = u * u, q = 2 * u * t, r = t * t;
+    o[0] = p * X[a] + q * TQ[0] + r * X[b]; o[1] = p * Y[a] + q * TQ[1] + r * Y[b]; o[2] = p * Z[a] + q * TQ[2] + r * Z[b];
+  }
+  function drawThreads() { // each working session's skills, in the order it took them up, joined in ink
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.8;
+    for (const th of threads.values()) {
+      const a = th.a, b = th.b, al = Math.min(ACT[a], ACT[b]) * Math.min(PV[a], PV[b]);
+      if (al < .02 || !PS[a] || !PS[b]) continue;
+      threadCtl(a, b, TQ);
+      if (!proj(TQ[0], TQ[1], TQ[2], P4)) continue;
+      ctx.strokeStyle = `rgba(${MONO},${(.85 * al).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(P4[0], P4[1], PX[b], PY[b]); ctx.stroke();
     }
   }
-  function drawPulses() { // action potentials running along the axons, each with a short tail
-    const focus = focusOn();
-    for (const p of pulses) {
-      const on = !focus || (isOn(links[p.k][0]) && isOn(links[p.k][1])), gap = Math.min(.08, 6 / LEN[p.k]);
-      const edge = Math.min(1, p.t * 8, (1 - p.t) * 8 + .25);
-      for (let tail = 0; tail < 3; tail++) {
-        const t = p.t - tail * gap;
-        if (t < 0) break;
-        linkPt(p.k, p.rev ? 1 - t : t, Q3);
-        if (!proj(Q3[0], Q3[1], Q3[2], P4)) break;
-        const x = P4[0], y = P4[1];
-        if (x < -10 || x > W + 10 || y < -10 || y > H + 10) break;
-        const s = clamp((14 - tail * 3.8) * P4[2], 2.5, 28);
-        ctx.globalAlpha = (on ? .95 : .2) * (1 - tail * .34) * edge * (.3 + .7 * P4[3]) * nearFade(FL / P4[2]);
-        ctx.drawImage(SPR_PULSE, x - s / 2, y - s / 2, s, s);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-  function drawSomas() {
+  function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill
     const focus = focusOn(), nc = colorBy ? GN : 1, core = Array.from({ length: nc * 3 }, () => new Path2D());
-    const dimCore = new Path2D(), lit = [], close = [];
+    const dimCore = new Path2D(), close = [], solo = [], hot = [];
     for (let i = 0; i < N; i++) {
       SZ[i] = 0;
       const sc = PS[i];
       if (!sc) continue;
       const x = PX[i], y = PY[i];
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-      const on = isOn(i), f = flash[i], fog = PF[i], v = PV[i], sq = Math.sqrt(deg[i]);
+      const v = PV[i];
       if (v < .02) continue;
-      const s = clamp((10 + sq * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1) * (1 + .7 * f);
-      SZ[i] = s;
-      ctx.globalAlpha = (on ? Math.min(1, .2 + .7 * fog + .2 * f) : .1 * fog + .35 * f) * v;
-      ctx.drawImage(colorBy ? SPR_G[gp(i)] : SPR_MONO, x - s / 2, y - s / 2, s, s);
-      if (f > .04) lit.push(i);
-      if (v < .5) continue; // melting away: a soft glow, no bright core
-      const r = clamp((1.1 + sq * .35) * sc, .6, 9) * (1 + .4 * f);
-      const p = on ? core[(colorBy ? gp(i) : 0) * 3 + Math.min(2, (fog * 3) | 0)] : dimCore;
+      const on = isOn(i);
+      SZ[i] = clamp((10 + Math.sqrt(deg[i]) * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1); // its reach, for picking
+      if (on && SZ[i] > 24 && v > .5) close.push(i);
+      if (ACT[i] > .01) { hot.push(i); continue; }
+      if (v < .98) { solo.push(i); continue; } // passing by the camera: it fades out on its own
+      const r = coreR(i, sc), p = on ? core[(colorBy ? gp(i) : 0) * 3 + Math.min(2, (PF[i] * 3) | 0)] : dimCore;
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
-      if (on && s > 24) close.push(i);
     }
     for (const i of close) { // near neurons show their dendrites
-      const s = SZ[i], a = PF[i] * PV[i] * clamp((s - 24) / 26, 0, 1) * .8;
+      const s = SZ[i], a = PF[i] * PV[i] * clamp((s - 24) / 26, 0, 1) * (.6 + .4 * ACT[i]);
       if (a < .02) continue;
-      const spr = dendrites(colorBy ? GRGB[gp(i)] : MONO, i & 3), h = s * 1.35;
+      const spr = dendrites(ACT[i] > .5 ? MONO : colorBy ? GCORE[gp(i)] : GREY, i & 3), h = s * 1.35;
       const c = Math.cos(DA[i]) * DPR, n = Math.sin(DA[i]) * DPR;
       ctx.globalAlpha = a; ctx.setTransform(c, n, -n, c, PX[i] * DPR, PY[i] * DPR);
       ctx.drawImage(spr, -h, -h, 2 * h, 2 * h);
     }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
     for (let k = 0; k < nc; k++) for (let f = 0; f < 3; f++) {
-      ctx.fillStyle = `rgba(${colorBy ? GCORE[k] : MONO},${[.4, .72, 1][f]})`; ctx.fill(core[k * 3 + f]);
+      ctx.fillStyle = `rgba(${colorBy ? GCORE[k] : GREY},${[.5, .78, 1][f]})`; ctx.fill(core[k * 3 + f]);
     }
-    ctx.fillStyle = 'rgba(17,20,24,.16)'; ctx.fill(dimCore);
-    for (const i of lit) { // a neuron that just fired flares up
-      const f = flash[i], s = clamp((14 + Math.sqrt(deg[i]) * 4.5) * PS[i], 6, 80) * f;
-      ctx.globalAlpha = f * (isOn(i) ? 1 : .45) * (.4 + .6 * PF[i]) * PV[i];
-      ctx.drawImage(SPR_FLASH, PX[i] - s, PY[i] - s, 2 * s, 2 * s);
+    ctx.fillStyle = `rgba(${GREY},.3)`; ctx.fill(dimCore);
+    for (const i of solo) {
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${colorBy ? GCORE[gp(i)] : GREY})`;
+      ctx.beginPath(); ctx.arc(PX[i], PY[i], coreR(i, PS[i]), 0, TAU); ctx.fill();
+    }
+    hot.sort((p, q) => PS[p] - PS[q]); // the far ones first
+    for (const i of hot) { // running: ink, a size up, with a fine ring round it
+      const a = ACT[i], r = coreR(i, PS[i]) * (1 + .5 * a) + .8 * a;
+      ctx.globalAlpha = PV[i]; ctx.fillStyle = `rgb(${mix(colorBy ? GCORE[gp(i)] : GREY, MONO, a)})`;
+      ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(${MONO},${(.9 * a).toFixed(3)})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3.5, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
-  function drawComet() { // the signal walking the route, one synapse at a time
-    if (!route || !route.links.length || !live || RM || rAnim.rest > 0) return;
-    const k = route.links[rAnim.h], fwd = links[k][0] === route.nodes[rAnim.h];
-    linkPt(k, fwd ? rAnim.t : 1 - rAnim.t, Q3);
-    if (!proj(Q3[0], Q3[1], Q3[2], P4)) return;
-    const s = clamp(42 * P4[2], 20, 52);
-    ctx.drawImage(SPR_COMET, P4[0] - s / 2, P4[1] - s / 2, s, s);
-  }
   function drawRings(now) {
     const rad = i => clamp((5 + Math.sqrt(deg[i]) * 1.3) * PS[i], 5, 28);
-    const ring = (i, r, a) => {
+    const ring = (i, r, rgba, w) => {
       if (i < 0 || !PS[i] || PV[i] < .3) return;
-      ctx.strokeStyle = `rgba(17,20,24,${a})`; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba; ctx.lineWidth = w;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.stroke();
     };
-    if (route) { if (rFrom >= 0) ring(rFrom, rad(rFrom) + 2, .8); if (rTo >= 0) ring(rTo, rad(rTo) + 2, .8); }
-    if (sel >= 0 && PS[sel]) {
-      ring(sel, rad(sel) + 4, .95);
-      if (!RM) {
-        const ph = (now % 1700) / 1700;
-        ctx.strokeStyle = `rgba(17,20,24,${(.5 * (1 - ph)).toFixed(3)})`; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(PX[sel], PY[sel], rad(sel) + 4 + ph * 20, 0, TAU); ctx.stroke();
-      }
+    if (route) for (const i of [rFrom, rTo]) ring(i, rad(i) + 2, 'rgba(74,82,94,.85)', 1.2);
+    if (sel >= 0) ring(sel, rad(sel) + 4, ACT[sel] > .5 ? `rgba(${MONO},.95)` : 'rgba(74,82,94,.9)', 1.4);
+    for (const rp of ripples) { // a skill taken up, or a tool call made in it: one fine ring spreads out and goes
+      const u = (now - rp.t0) / rp.dur;
+      if (u < 0 || u >= 1) continue;
+      ring(rp.i, rad(rp.i) + 2 + rp.grow * (1 - (1 - u) * (1 - u)), `rgba(${MONO},${(rp.a * (1 - u)).toFixed(3)})`, 1.3);
+    }
+  }
+  function drawSignals(now) { // a session moving on to its next skill: a dot runs the arc from the one before
+    ctx.fillStyle = `rgb(${MONO})`; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    for (const s of signals) {
+      const u = (now - s.t0) / s.dur;
+      if (u < 0 || u >= 1) continue;
+      threadPt(s.a, s.b, ease(u), Q3);
+      if (!proj(Q3[0], Q3[1], Q3[2], P4)) continue;
+      ctx.beginPath(); ctx.arc(P4[0], P4[1], 3.8, 0, TAU); ctx.fill(); ctx.stroke();
     }
   }
   const LW = new Float32Array(N); // label widths at 10.5px, measured once
+  const say = (s, x, y) => { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }; // a white edge keeps names clear of the lines
   function drawLabels() {
     const hasLS = 'letterSpacing' in ctx, zoom = cam.d / fitD, fade = clamp((zoom - .2) / .45, .3, 1);
     const hits = (b, list) => list.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(255,255,255,.95)'; ctx.shadowBlur = 8; // a white halo keeps names clear of the lines
-    // names on the route and around the selected neuron are measured first, so a group name under them can step back
+    ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    // running skills first, then names on the route and round the selected neuron; a group name under them steps back
     const named = new Set(routeN), tags = [], boxes = [], grpBoxes = [];
     if (sel >= 0) nbr.forEach(j => named.add(j));
+    for (const i of runBy.keys()) named.add(i);
     for (const i of named) {
       if (i === sel || !PS[i] || PV[i] < .3 || PX[i] < -50 || PX[i] > W + 50 || PY[i] < -20 || PY[i] > H + 20) continue;
-      const end = i === rFrom || i === rTo, font = `${end ? 600 : 500} ${end ? 12 : 11}px ${FONT}`;
+      const run = ACT[i] > .5, end = i === rFrom || i === rTo, font = `${run || end ? 600 : 500} ${run || end ? 12 : 11}px ${FONT}`;
       ctx.font = font;
-      tags.push({ i, x: PX[i] + 9, y: PY[i], w: ctx.measureText(nm(i)).width, font, end });
+      const nw = ctx.measureText(nm(i)).width, who = run && runBy.has(i) ? runBy.get(i).join(', ') : '';
+      ctx.font = `500 11px ${FONT}`;
+      const ww = who ? ctx.measureText(who).width + 8 : 0;
+      tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, end, who });
     }
-    tags.sort((p, q) => (q.end - p.end) || p.y - q.y); // the two ends first, then top to bottom
+    tags.sort((p, q) => (q.run - p.run) || (q.end - p.end) || p.y - q.y); // running first, then the two ends, then top to bottom
     for (const t of tags) { // a name that would sit on another one moves down below it
       for (let n = 0; n < 4; n++) {
         const o = boxes.find(o => t.x - 2 < o[2] && t.x + t.w + 2 > o[0] && t.y - 8 < o[3] && t.y + 8 > o[1]);
@@ -711,23 +710,19 @@
       if (sel >= 0) a *= .45;
       if (hits(box, boxes)) a *= .35;
       if (a > .3) grpBoxes.push(box); // a faint group name does not keep neuron names away
-      const rx = w / 2 + 22, ry = 24, pad = ctx.createRadialGradient(0, 0, 0, 0, 0, ry); // a soft white pad behind the name
-      pad.addColorStop(0, `rgba(255,255,255,${(.8 * a).toFixed(3)})`); pad.addColorStop(.6, `rgba(255,255,255,${(.55 * a).toFixed(3)})`);
-      pad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.save(); ctx.shadowBlur = 0; ctx.translate(lx, ly); ctx.scale(rx / ry, 1);
-      ctx.fillStyle = pad; ctx.beginPath(); ctx.arc(0, 0, ry, 0, TAU); ctx.fill(); ctx.restore();
       ctx.textAlign = 'center';
       if (hasLS) ctx.letterSpacing = '1.6px';
-      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = `rgba(17,20,24,${(.92 * a).toFixed(3)})`;
-      ctx.fillText(t1, lx, ly - 7);
+      ctx.font = `600 10.5px ${FONT}`; ctx.fillStyle = `rgba(74,82,94,${(.92 * a).toFixed(3)})`;
+      say(t1, lx, ly - 7);
       if (hasLS) ctx.letterSpacing = '0px';
-      ctx.font = `500 10px ${FONT}`; ctx.fillStyle = `rgba(90,98,110,${(.92 * a).toFixed(3)})`;
-      ctx.fillText(t2, lx, ly + 7);
+      ctx.font = `500 10px ${FONT}`; ctx.fillStyle = `rgba(120,127,138,${(.92 * a).toFixed(3)})`;
+      say(t2, lx, ly + 7);
     }
     ctx.textAlign = 'left';
     for (const t of tags) {
-      ctx.font = t.font; ctx.fillStyle = t.end ? 'rgba(17,20,24,.96)' : 'rgba(46,52,60,.9)';
-      ctx.fillText(nm(t.i), t.x, t.y);
+      ctx.font = t.font; ctx.fillStyle = t.run ? `rgb(${MONO})` : t.end ? 'rgba(60,66,76,.95)' : 'rgba(96,103,114,.92)';
+      say(nm(t.i), t.x, t.y);
+      if (t.who) { ctx.font = `500 11px ${FONT}`; ctx.fillStyle = 'rgba(96,103,114,.95)'; say(t.who, t.x + t.nw + 8, t.y); }
     }
     if (zoom < .62) { // flown in: name the nearest busy neurons that have room
       const cand = [];
@@ -735,17 +730,16 @@
         if (PS[i] && PF[i] > .4 && PV[i] > .6 && !named.has(i) && i !== sel && isOn(i) && PX[i] > 0 && PX[i] < W - 40 && PY[i] > 10 && PY[i] < H - 10) cand.push(i);
       }
       cand.sort((a, b) => PS[b] * (3 + Math.sqrt(deg[b])) - PS[a] * (3 + Math.sqrt(deg[a])));
-      ctx.font = `500 10.5px ${FONT}`; ctx.shadowBlur = 4;
+      ctx.font = `500 10.5px ${FONT}`;
       const taken = boxes.concat(grpBoxes);
       let n = 0;
       for (const i of cand) {
         if (n >= 110) break;
         const x = PX[i] + 8, y = PY[i], b = [x - 2, y - 7, x + LW[i] + 2, y + 7];
         if (hits(b, taken)) continue;
-        taken.push(b); ctx.fillStyle = `rgba(60,66,76,${(.82 * PF[i] * PV[i]).toFixed(3)})`; ctx.fillText(nm(i), x, y); n++;
+        taken.push(b); ctx.fillStyle = `rgba(110,117,128,${(.9 * PF[i] * PV[i]).toFixed(3)})`; say(nm(i), x, y); n++;
       }
     }
-    ctx.shadowBlur = 0;
   }
   function placeCard() {
     if (sel < 0 || card.hidden) return;
@@ -764,50 +758,148 @@
   }
   function hideTip() { tip.hidden = true; hov = -1; cv.classList.remove('hot'); }
 
-  // ---------- neural activity ----------
-  const pot = new Float32Array(N), flash = new Float32Array(N), lastFire = new Float64Array(N).fill(-1e9);
-  const pulses = [], rAnim = { h: 0, t: 0, rest: 0 };
-  function fire(i, now, w = 1, p = .65) { // the neuron spikes and sends a pulse down some of its axons
-    if (now - lastFire[i] < 1400) return;
-    lastFire[i] = now; flash[i] = 1; pot[i] = 0;
-    for (const [j, k] of adj[i]) {
-      if (pulses.length > 260 || Math.random() > p) continue;
-      pulses.push({ k, to: j, rev: links[k][0] !== i, t: 0, v: (90 + LEN[k] * .5) / LEN[k], w });
-    }
-  }
-  function stepSim(dt, now) {
+  // ---------- what the Claude sessions on this machine are doing, from tools/skill_live.py ----------
+  // Nothing here is made up: with no feed the network stays grey and still, apart from its slow turn.
+  const ACT = new Float32Array(N); // 0 grey … 1 ink, easing towards whether the skill runs now
+  const RUN = new Uint8Array(N); // 1 while a working session is using the skill
+  const runBy = new Map(); // a running skill -> the names of the sessions using it
+  const threads = new Map(); // 'a>b' -> {a, b, live}: a session's skills in the order it took them up
+  const ripples = [], signals = [];
+  const LIVE = D.live || { port: 8742 };
+  let sessions = [], feed = 'off', jumping = false;
+  const skillIndex = name => { // a 'plugin:skill' name counts as the skill when the network has it
+    const v = String(name || '').toLowerCase();
+    let i = byName.get(v);
+    if (i === undefined && v.includes(':')) i = byName.get(v.slice(v.lastIndexOf(':') + 1));
+    return i === undefined ? -1 : i;
+  };
+  function stepLive(dt, now) {
     let busy = false;
-    const kp = Math.exp(-dt / .9), kf = Math.exp(-dt * 3.2);
+    const k = 1 - Math.exp(-dt * 6);
     for (let i = 0; i < N; i++) {
-      pot[i] *= kp;
-      if (flash[i] > .005) { flash[i] *= kf; busy = true; } else flash[i] = 0;
+      const d = RUN[i] - ACT[i];
+      if (d) { busy = true; ACT[i] = RM || Math.abs(d) < .01 ? RUN[i] : ACT[i] + d * k; }
     }
-    if (!live) return busy;
-    if (Math.random() < 3 * dt) fire((Math.random() * N) | 0, now); // spontaneous firing, about three a second
-    for (let q = pulses.length - 1; q >= 0; q--) {
-      const p = pulses[q];
-      p.t += p.v * dt;
-      if (p.t < 1) continue;
-      pulses.splice(q, 1);
-      pot[p.to] += p.w * (.45 + .35 * Math.random()); // two pulses close together usually make it fire
-      if (pot[p.to] >= 1) fire(p.to, now, .9, .55);
+    for (const [key, th] of threads) if (!th.live && Math.min(ACT[th.a], ACT[th.b]) < .02) threads.delete(key);
+    for (let q = ripples.length - 1; q >= 0; q--) if (now - ripples[q].t0 >= ripples[q].dur) ripples.splice(q, 1);
+    for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
+    return busy || ripples.length > 0 || signals.length > 0;
+  }
+  function ripple(i, big, delay = 0) {
+    if (i < 0 || RM) return;
+    const t0 = performance.now() + delay;
+    if (big) ripples.push({ i, t0, dur: 1300, grow: 34, a: .9 }, { i, t0: t0 + 260, dur: 1300, grow: 34, a: .45 });
+    else ripples.push({ i, t0, dur: 750, grow: 13, a: .5 });
+    dirty = true;
+  }
+  function applyState(st) {
+    sessions = Array.isArray(st.sessions) ? st.sessions : [];
+    RUN.fill(0); runBy.clear();
+    for (const th of threads.values()) th.live = false;
+    for (const s of sessions) {
+      const chain = [];
+      for (const k of s.skills || []) { k.i = skillIndex(k.name); if (k.i >= 0 && !chain.includes(k.i)) chain.push(k.i); }
+      if (!s.busy) continue;
+      for (const i of chain) { RUN[i] = 1; if (!runBy.has(i)) runBy.set(i, []); runBy.get(i).push(s.name); }
+      for (let q = 1; q < chain.length; q++) threads.set(chain[q - 1] + '>' + chain[q], { a: chain[q - 1], b: chain[q], live: true });
     }
-    if (route && route.links.length) { // the route's own signal, hop by hop
-      if (rAnim.rest > 0) {
-        rAnim.rest -= dt;
-        if (rAnim.rest <= 0) { rAnim.h = 0; rAnim.t = 0; flash[route.nodes[0]] = 1; }
-      } else {
-        rAnim.t += dt * 260 / LEN[route.links[rAnim.h]];
-        if (rAnim.t >= 1) {
-          rAnim.h++; rAnim.t = 0; flash[route.nodes[rAnim.h]] = 1;
-          if (rAnim.h >= route.links.length) { rAnim.h = route.links.length - 1; rAnim.rest = 1.4; }
+    renderSessions();
+    if (sel >= 0) { renderRun(sel); measureCard(); }
+    dirty = true;
+  }
+  function onAct(a) { // the moment something happens; the state that follows says what runs
+    const s = sessions.find(x => x.id === a.sid), own = s ? (s.skills || []).map(k => skillIndex(k.name)).filter(j => j >= 0) : [];
+    if (a.type === 'skill') {
+      const i = skillIndex(a.skill);
+      if (i < 0) return;
+      const before = a.again ? [] : own.filter(j => j !== i);
+      if (before.length && !RM) { // moving on from the skill before: a signal runs across, then the new one takes it up
+        signals.push({ a: before[before.length - 1], b: i, t0: performance.now(), dur: 1100 });
+        ripple(i, true, 1000);
+      } else ripple(i, !a.again);
+    } else if (a.type === 'tool' && s && s.busy && own.length && !a.skill) ripple(own[own.length - 1], false); // work done in it
+    dirty = true;
+  }
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const ago = t => {
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    return s < 45 ? 'vừa xong' : s < 3600 ? `${Math.max(1, Math.round(s / 60))} phút` : s < 86400 ? `${Math.round(s / 3600)} giờ` : `${Math.round(s / 86400)} ngày`;
+  };
+  const STATUS = { busy: 'đang chạy', idle: 'rảnh' };
+  const VIA = { Skill: 'gọi bằng công cụ Skill', '/': 'gọi bằng /', file: 'đọc hoặc sửa file trong skill' };
+  function renderSessions() {
+    const ul = $('sxList'), note = $('sxNote');
+    ul.replaceChildren(); note.replaceChildren();
+    const nBusy = sessions.filter(s => s.busy).length;
+    $('sxCount').textContent = feed !== 'on' ? '–' : nBusy ? `${nBusy} đang chạy` : 'không phiên nào chạy';
+    for (const s of sessions) {
+      const li = el('li', 'sx' + (s.busy ? ' busy' : ''));
+      li.append(el('span', 'dot'), el('span', 'nm', s.name),
+        el('span', 'st', `${STATUS[s.status] || s.status || (s.busy ? 'đang chạy' : 'rảnh')} · ${ago(s.since || s.last)}`));
+      const doing = s.busy ? (s.tool ? s.tool.name + (s.tool.detail ? ' · ' + s.tool.detail : '') : 'đang nghĩ…')
+        : (s.skills || []).length ? 'Lượt trước đã dùng:' : '';
+      if (doing) { const d = el('span', 'doing', doing); d.title = doing; li.append(d); }
+      if ((s.skills || []).length) {
+        const chips = el('span', 'chips');
+        for (const k of s.skills) {
+          const b = el('button', 'sk' + (s.busy && k.i >= 0 ? ' on' : ''), k.name);
+          b.type = 'button';
+          b.setAttribute('aria-label', `${k.name}, ${s.busy && k.i >= 0 ? 'đang chạy' : k.i >= 0 ? 'đã dùng' : 'không có trong mạng'}`);
+          if (k.i >= 0) {
+            b.title = `${s.busy ? 'Đang chạy' : 'Đã dùng'} · ${VIA[k.via] || ''}${k.n > 1 ? ` · ${k.n} lần` : ''}`;
+            b.addEventListener('click', () => { setFocusGroup(-1, false); select(k.i, true); touched(); });
+          } else { b.disabled = true; b.title = 'Skill này không có trong mạng'; }
+          chips.append(b);
         }
+        li.append(chips);
+      }
+      ul.append(li);
+    }
+    if (feed === 'on' && !sessions.length) note.textContent = 'Không có phiên Claude nào đang mở trên máy này.';
+    else if (feed === 'wait') note.textContent = 'Đang nối với server theo dõi…';
+    else if (feed === 'lost') note.textContent = 'Mất kết nối với server theo dõi, đang thử lại…';
+    else if (feed === 'off') {
+      const url = `http://127.0.0.1:${LIVE.port}/`, a = el('a', '', url);
+      a.href = url;
+      if (jumping) note.append('Server theo dõi đang chạy, đang chuyển sang ', a, '…');
+      else {
+        note.append(location.protocol === 'file:' ? 'Trang này đang mở thẳng từ file nên chưa thấy các phiên. '
+          : 'Chưa nối được với server theo dõi. ', 'Bật server theo dõi rồi mở ', a, ':');
+        if (LIVE.cmd) note.append(el('br'), el('code', '', LIVE.cmd));
       }
     }
-    return true;
   }
-  function stimulate(i) { // a click makes the neuron fire hard enough to wake its neighbours
-    if (live) { lastFire[i] = -1e9; fire(i, performance.now(), 2.4, 1); } else flash[i] = 1;
+  function renderRun(i) { // the card says whether the skill runs now, and in which session
+    const r = $('cRun'), who = runBy.get(i);
+    r.hidden = feed !== 'on';
+    r.classList.toggle('on', !!who);
+    r.textContent = who ? `Đang chạy trong phiên ${who.join(', ')}` : 'Không chạy';
+  }
+  function setFeed(f) {
+    feed = f;
+    if (f !== 'on') { sessions = []; RUN.fill(0); runBy.clear(); for (const th of threads.values()) th.live = false; }
+    renderSessions();
+    if (sel >= 0) { renderRun(sel); measureCard(); }
+    dirty = true;
+  }
+  function connect() {
+    if (!/^https?:$/.test(location.protocol)) { setFeed('off'); probe(); return; }
+    setFeed('wait');
+    const es = new EventSource('live');
+    es.addEventListener('state', e => { if (feed !== 'on') feed = 'on'; applyState(JSON.parse(e.data)); });
+    es.addEventListener('act', e => onAct(JSON.parse(e.data)));
+    es.addEventListener('error', () => { if (es.readyState !== 1) setFeed(es.readyState === 2 ? 'off' : 'lost'); });
+  }
+  function probe() { // opened as a file: if the server runs, go over to its copy of the page, which can follow the sessions
+    fetch(`http://127.0.0.1:${LIVE.port}/health`, { mode: 'no-cors', cache: 'no-store' }).then(() => {
+      jumping = true; renderSessions();
+      location.replace(`http://127.0.0.1:${LIVE.port}/`);
+    }, () => {});
   }
 
   // ---------- camera ----------
@@ -907,8 +999,8 @@
   let last = 0;
   function frame(now) {
     const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
-    const moving = stepCam(dt), busy = stepSim(dt, now);
-    if (moving || busy || dirty || (sel >= 0 && !RM)) { draw(now); dirty = false; }
+    const moving = stepCam(dt), busy = stepLive(dt, now);
+    if (moving || busy || dirty) { draw(now); dirty = false; }
     requestAnimationFrame(frame);
   }
 
@@ -930,7 +1022,7 @@
     cv.classList.toggle('hot', i >= 0);
     if (i < 0 || i === sel) { if (hov >= 0) hideTip(); return; }
     if (i !== hov) {
-      hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = groups[gp(i)].name;
+      hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = groups[gp(i)].name + (RUN[i] ? ' · đang chạy' : '');
       tip.hidden = false; dirty = true;
     }
   }
@@ -1020,8 +1112,9 @@
     $('cDesc').classList.remove('open');
     $('cMore').textContent = 'Xem thêm'; $('cMore').hidden = d.length < 170;
     $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
+    renderRun(i);
     card.hidden = false; measureCard();
-    if (go && flyToNeuron(i)) stimulate(i);
+    if (go) flyToNeuron(i);
   }
   function setFocusGroup(k, go = true) {
     focusGroup = k; dirty = true;
@@ -1053,7 +1146,7 @@
     rFrom = a; rTo = b;
     route = a >= 0 && b >= 0 ? shortest(a, b) : null;
     routeL = new Set(route ? route.links : []); routeN = new Set(route ? route.nodes : []);
-    rAnim.h = 0; rAnim.t = 0; rAnim.rest = .6;
+    $('routePanel').hidden = a < 0 && b < 0; // the route readout only once a route is being picked
     $('from').value = a >= 0 ? nm(a) : ''; $('to').value = b >= 0 ? nm(b) : '';
     $('fromCode').textContent = a >= 0 ? code(gp(a)) : '---'; $('toCode').textContent = b >= 0 ? code(gp(b)) : '---';
     renderReadout(); renderTrace(); dirty = true;
@@ -1131,28 +1224,6 @@
       li.append(b); ul.append(li);
     });
   }
-  function hopsFrom(a) {
-    const d = new Int16Array(N).fill(-1), q = [a];
-    d[a] = 0;
-    for (let h = 0; h < q.length; h++) for (const [v] of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
-    return d;
-  }
-  function defaultRoute() { // 3 to 5 steps between the two biggest groups, from busy skills
-    const members = g => [...Array(N).keys()].filter(i => gp(i) === g).sort((a, b) => deg[b] - deg[a]);
-    const A = members(bySize[0]);
-    if (bySize.length < 2) return [A[0], -1];
-    const B = members(bySize[1]);
-    let best = null;
-    for (const a of A.slice(0, 15)) {
-      const d = hopsFrom(a);
-      for (const b of B) {
-        if (d[b] < 3 || d[b] > 5) continue;
-        const score = deg[a] + deg[b] - Math.abs(d[b] - 4);
-        if (!best || score > best[2]) best = [a, b, score];
-      }
-    }
-    return best ? [best[0], best[1]] : [A[0], -1];
-  }
   function resetView() {
     select(-1); setFocusGroup(-1, false);
     flyTo(0, 0, 0, fitD, PITCH0); touched();
@@ -1163,8 +1234,7 @@
     live = on;
     const b = $('zLive');
     b.innerHTML = on ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Tạm dừng chuyển động' : 'Cho mạng quay và xung thần kinh chạy tiếp';
-    if (!on) { pulses.length = 0; sparks.length = 0; }
+    b.title = on ? 'Dừng xoay' : 'Cho mạng quay tiếp';
     dirty = true;
   }
 
@@ -1231,7 +1301,7 @@
   function init() {
     try {
       if (!loadLayout()) { layout(); saveLayout(); }
-      measure(); buildLinks(); buildDust();
+      measure(); buildLinks(); turnDendrites();
       cam.d = fitD;
       ctx.font = `500 10.5px ${FONT}`;
       for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
@@ -1241,10 +1311,11 @@
       $('sCross').textContent = fmt(CROSS.reduce((s, v) => s + v, 0));
       $('gCount').textContent = GN;
       renderLegend(); setLive(live);
-      const [a, b] = defaultRoute();
-      setRoute(a, b);
+      setRoute(-1, -1); // no made-up signal on the way in: what moves is what the sessions do
       ready = true;
       $('status').remove();
+      connect();
+      setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 20000); // "3 phút" moves on
       requestAnimationFrame(t => { last = t; frame(t); });
     } catch (err) {
       $('status').textContent = 'Không dựng được mạng nơ-ron: ' + err.message;

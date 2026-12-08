@@ -8,7 +8,8 @@ What it writes:
 - <vault>/Skills/Nhóm <group>.md: one note per source group, and <vault>/Skills/Tất cả skill.md as the index.
 - <vault>/Skills/skill-network.html: the same skills as a 3D network of neurons that turns slowly and can be rotated,
   one cluster per group (tools/skill_network.html filled with the data), linked from the index note and opened in a
-  browser. Clicking a skill there opens its note in Obsidian.
+  browser. Clicking a skill there opens its note in Obsidian. Served by tools/skill_live.py, the page also follows
+  the Claude Code sessions on this machine: skills they are using turn black, the rest stay grey.
 - The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
   (switched on in appearance.json): black sky, electric-blue links, blue skill nodes and white group notes.
   --group-colours gives each group its own colour instead.
@@ -40,6 +41,10 @@ OUT = os.path.join(VAULT, 'Skills')
 PAGE = os.path.join(OUT, 'skill-network.html')
 PAGE_URL = 'file:///' + urllib.parse.quote(os.path.abspath(PAGE).replace(os.sep, '/').lstrip('/'), safe='/:')
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_network.html')
+LIVE_PORT = 8742  # PORT in tools/skill_live.py, which serves the page with the sessions' activity
+LIVE_URL = f'http://127.0.0.1:{LIVE_PORT}/'
+LIVE_CMD = (f'uv run --no-project python "{os.path.join(os.path.dirname(os.path.abspath(__file__)), "skill_live.py")}" '
+            f'"{os.path.abspath(VAULT)}" --detach --open')
 MARK = os.path.join(OUT, '.generated-by-claude')
 K, MIN_SIM, CAP, SAME_GROUP = 3, 0.08, 6, 1.6
 REPO_URL = 'file:///' + R.replace('\\', '/').lstrip('/')
@@ -366,9 +371,12 @@ root = ['---', 'tags:', '  - nhom-skill', '---', '# Tất cả skill', '',
         'như bản gốc.', '', '| Nhóm | Số skill | Nguồn |', '|---|---:|---|', *rows, '',
         '## Xem dạng mạng', '',
         f'- **Mạng nơ-ron skill 3D:** [mở skill-network.html]({PAGE_URL}) (mở bằng trình duyệt). Mỗi skill là một nơ-ron, '
-        'skill cùng nhóm tụ thành một cụm, xung thần kinh chạy dọc các liên kết gần nghĩa. Mạng luôn tự quay chậm; kéo để '
-        'xoay, cuộn để phóng to, bấm một nơ-ron để bay tới gần, xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để '
-        'xem đường truyền nối chúng.',
+        'skill cùng nhóm tụ thành một cụm, đường mảnh nối các skill gần nghĩa. Mạng luôn tự quay chậm; kéo để xoay, cuộn để '
+        'phóng to, bấm một nơ-ron để bay tới gần, xem mô tả và mở lại ghi chú của nó ở đây, chọn hai skill để xem đường '
+        'truyền nối chúng.',
+        f'- **Theo dõi các phiên Claude:** khi server `tools/skill_live.py` chạy, trang ở [{LIVE_URL}]({LIVE_URL}) cho thấy '
+        'phiên nào đang làm việc: skill mà một phiên đang dùng có màu đen, skill không chạy màu xám. Mở trang từ file cũng '
+        f'tự chuyển sang đó. Bật server: `{LIVE_CMD}`',
         '- Mở Graph view bằng Ctrl+G, hoặc biểu tượng đồ thị ở thanh bên trái.',
         ('- Mỗi màu là một nhóm. Nút lớn là ghi chú nhóm; đường nối giữa hai skill nghĩa là chúng gần nghĩa.' if GROUP_COLOURS else
          '- Nút trắng là ghi chú nhóm, nút xanh là skill; đường nối giữa hai skill nghĩa là chúng gần nghĩa.'),
@@ -397,6 +405,7 @@ for i in range(N):
             sim = sum(vecs[a][t] ** 2 for t in shared) / (norms[a] * norms[b])
             pairs[a, b] = [a, b, round(100 * sim), ', '.join(sorted(shared, key=lambda t: (-idf[t], t))[:3])]
 net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL,
+       'live': {'port': LIVE_PORT, 'cmd': LIVE_CMD},
        'groups': [{'name': n, 'color': '#' + G[n]['color'].lower(), 'source': G[n]['label']} for n in order],
        'nodes': [[s['name'], gi[s['group']], s['desc']] for s in skills],
        'links': sorted(pairs.values())}

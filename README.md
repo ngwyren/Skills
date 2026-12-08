@@ -58,11 +58,19 @@ git -C ~/.claude/skills add -A && git -C ~/.claude/skills commit -m "Update skil
 
 ## Obsidian notes
 
-`tools/build_obsidian_notes.py` writes every skill into an Obsidian vault, so Graph view shows the skills as a network. Each skill gets a note with its description, group, the 3 closest skills and the full SKILL.md; each source gets a group note; `Tất cả skill` is the index. Notes go to `<vault>/Skills`, which the script rewrites on each run. It also sets the Graph view look (black sky, electric-blue links and skills, white group notes; CSS snippet `skill-graph`), and writes `<vault>/Skills/skill-network.html`: the same skills as a 3D network of neurons, drawn in black on white, built from the template `tools/skill_network.html`. Each group forms its own cluster, related skills are wired together, and nerve pulses run along the wires. The index note links to it. Open it in a browser: the network keeps turning slowly; drag to rotate it, right-drag to move it, scroll to zoom. Click a skill to fly in close, see it and open its note in Obsidian, or pick two skills to see the chain of related skills between them.
+`tools/build_obsidian_notes.py` writes every skill into an Obsidian vault, so Graph view shows the skills as a network. Each skill gets a note with its description, group, the 3 closest skills and the full SKILL.md; each source gets a group note; `Tất cả skill` is the index. Notes go to `<vault>/Skills`, which the script rewrites on each run. It also sets the Graph view look (black sky, electric-blue links and skills, white group notes; CSS snippet `skill-graph`), and writes `<vault>/Skills/skill-network.html`: the same skills as a 3D network of neurons on a white page, built from the template `tools/skill_network.html`. Each group forms its own cluster and related skills are wired together. The index note links to it. Open it in a browser: the network keeps turning slowly; drag to rotate it, right-drag to move it, scroll to zoom. Click a skill to fly in close, see it and open its note in Obsidian, or pick two skills to see the chain of related skills between them.
 
 ```bash
 uv run --with pyyaml python tools/build_obsidian_notes.py "<path to vault>"
 uv run --with pyyaml python tools/build_obsidian_notes.py "<path to vault>" --group-colours   # a colour per group in Graph view
+```
+
+`tools/skill_live.py` serves the same page with what the Claude Code sessions on this machine are doing. A skill that a working session is using turns black, from the moment the session calls it (the Skill tool, `/name`, or reading or editing a file in the skill's folder) until its turn ends; every other skill stays grey. A panel lists the sessions, working or idle, with the tool each one is running. Nothing on the page is made up: with no server it stays grey. The server only reads Claude Code's own files (`~/.claude/sessions` and the session transcripts), needs nothing beyond Python, and listens on 127.0.0.1 for its own page only. Opening the page from the file switches to the live copy when the server runs.
+
+```bash
+uv run --no-project python tools/skill_live.py "<path to vault>"            # http://127.0.0.1:8742/, Ctrl+C to stop
+uv run --no-project python tools/skill_live.py "<path to vault>" --detach   # the same in the background
+uv run --no-project python tools/skill_live.py --stop
 ```
 
 Obsidian keeps graph settings in memory and writes them back, so close Graph view before running the script, then run **Reload app without saving** from the command palette to load the new look. A skill from a source the script does not know yet lands in the `Khác` group: add a rule for its commit in `group_of()`.
