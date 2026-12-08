@@ -15,7 +15,7 @@
     --ink-2: #454d59;
     --ink-3: #69717d;
     --ink-4: #a6adb6; /* marks for what is not running; never used for text */
-    --run: var(--ink); /* what a working session is doing or using */
+    --run: var(--ink); /* what a working session is doing or using; each session sets its own colour here */
     --line: rgba(17, 20, 24, .12);
     --line-2: rgba(17, 20, 24, .07);
     --wash: rgba(17, 20, 24, .045);
@@ -53,11 +53,29 @@
   .chip:hover { border-color: rgba(17, 20, 24, .32); color: var(--ink); }
   .chip:active { transform: scale(.97); }
   .chip.on { background: var(--run); border-color: var(--run); color: #fff; }
-  .chip.on:hover { background: #2b313a; border-color: #2b313a; }
+  .chip.on:hover { background: color-mix(in srgb, var(--run) 84%, #000); border-color: color-mix(in srgb, var(--run) 84%, #000); }
   .chip:disabled { cursor: default; border-style: dashed; color: var(--ink-3); transform: none; }
 
-  /* the Claude sessions on this machine: working ones in ink, idle ones grey; it folds to its title bar */
-  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 12px; } /* folded: 40px, as tall as search */
+  /* the Claude sessions on this machine, each working one in its own colour; it folds to its title bar */
+  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; } /* folded: 40px, as tall as search */
+  /* liquid glass: a clear pane with some thickness. The network shows through it, bent and softened; a bright rim catches
+     the light, the lower edge is a little darker, and a glint follows the pointer */
+  .glass { isolation: isolate; border-color: transparent;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .18) 46%, rgba(233, 239, 247, .30));
+    -webkit-backdrop-filter: blur(9px) saturate(180%); backdrop-filter: blur(9px) saturate(180%);
+    backdrop-filter: url(#liquid) blur(5px) saturate(180%) brightness(1.03); /* where a filter can bend what is behind */
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 12px 18px -14px rgba(255, 255, 255, .95),
+      inset 0 -16px 22px -18px rgba(54, 76, 110, .30), inset 0 0 0 1px rgba(255, 255, 255, .30),
+      0 0 0 .5px rgba(17, 20, 24, .12), 0 2px 4px rgba(17, 20, 24, .05), 0 10px 24px -8px rgba(17, 20, 24, .16),
+      0 26px 48px -18px rgba(17, 20, 24, .20); }
+  .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(220px circle at var(--gx, 18%) var(--gy, -10%), rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 62%); }
+  .glass::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; /* the rim */
+    background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, .25) 30%, rgba(96, 118, 150, .34) 68%, rgba(255, 255, 255, .9));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .glass .sx-fold { border-radius: 11px; } /* the panel's radius less its padding and rim */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--surface); } }
   .sx-head { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 1px 0 8px; }
   .sx-head h2 { font-size: 12px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
   .badge { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px;
@@ -101,22 +119,18 @@
 
   /* search: skills by name or by words in their description, and groups */
   .search { right: 20px; top: 20px; width: 272px; }
-  .field { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 8px 0 14px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--line); color: var(--ink-3); cursor: text;
-    transition-property: border-color; transition-duration: .15s; }
-  .field:hover, .field:focus-within { border-color: rgba(17, 20, 24, .3); }
+  .field { position: relative; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid transparent; color: var(--ink-2); cursor: text; } /* glass, like the sessions panel */
+  .field:focus-within::after { background: linear-gradient(135deg, rgba(17, 20, 24, .5), rgba(17, 20, 24, .26)); } /* its rim darkens */
   .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
-  .field input::placeholder { color: var(--ink-3); }
-  .field kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 1px solid var(--line);
-    border-radius: 999px; font: 500 11px var(--font); color: var(--ink-3); }
-  .field:focus-within kbd { visibility: hidden; }
+  .field input::placeholder { color: var(--ink-2); }
   .results { list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto; border-radius: 14px;
     background: var(--surface); border: 1px solid var(--line); box-shadow: var(--lift); }
   .results li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
   .results li[aria-selected="true"] { background: var(--wash-2); }
   .results .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
   .results li.on .n::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
-    background: var(--ink); }
+    background: var(--run); }
   .results mark { background: none; color: var(--ink); font-weight: 600; }
   .results .g { flex: none; font-size: 11.5px; color: var(--ink-3); }
   .results .empty { cursor: default; color: var(--ink-3); }
@@ -190,10 +204,17 @@
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. A skill that a working Claude session has taken up turns black, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. Drag with the middle mouse button to rotate (with Shift to move, with Ctrl to zoom), scroll to zoom, click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
+  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each working Claude session has a colour of its own, drawn at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
 <h1 class="sr-only">Skill network</h1>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><!-- bends what lies behind a glass panel -->
+  <filter id="liquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".011 .017" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2.5" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 
-<section class="ui panel sessions" id="sessions" aria-labelledby="sxTitle">
+<section class="ui panel glass sessions" id="sessions" aria-labelledby="sxTitle">
   <div class="sx-head">
     <h2 id="sxTitle">Claude sessions</h2>
     <span class="badge num" id="sxCount" hidden></span>
@@ -207,11 +228,10 @@
 </section>
 
 <div class="ui search">
-  <label class="field">
+  <label class="field glass">
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.6 10.6 3.4 3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list"
       autocomplete="off" spellcheck="false" placeholder="Search skills or groups" aria-label="Search skills or groups">
-    <kbd aria-hidden="true">/</kbd>
   </label>
   <ul class="results" id="results" role="listbox" aria-label="Matches" hidden></ul>
 </div>
@@ -268,7 +288,7 @@
   const glabel = k => groups[k].label || groups[k].name; // the page's English name; the Obsidian notes keep their own
   const plural = n => `${fmt(n)} ${n === 1 ? 'skill' : 'skills'}`;
   const MONO = '17,20,24'; // the ink, for what the pointer lights up
-  const RUNC = MONO; // a skill that a working session is using, in ink
+  const RUNC = MONO; // what runs, where no session's colour is known
   const GREY = '150,157,167'; // everything that is not running
   const SELC = '242,113,28'; // the one orange: the skill you picked, and nothing else
   const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
@@ -295,6 +315,7 @@
   const stage = { l: 0, r: 0, t: 0, b: 0 };
   const cam = { yaw: YAW0, pitch: PITCH0, d: 1, tx: 0, ty: 0, tz: 0 }; // orbits the target point (tx, ty, tz) at distance d
   let fly = null, zoomTo = null, drag = null, pinch = null, wy = 0, wp = 0, spinDir = 1, ptr = null;
+  let NAV = 'mouse'; // 'mouse' or 'touchpad': which gestures move the network; the page tells them apart as you go
   let PULSE = 0; // 0 to 1 and back: how far out the ring of a running skill is this frame
   let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
@@ -539,19 +560,19 @@
     const u = 1 - t, p = u * u, q = 2 * u * t, r = t * t;
     o[0] = p * X[a] + q * TQ[0] + r * X[b]; o[1] = p * Y[a] + q * TQ[1] + r * Y[b]; o[2] = p * Z[a] + q * TQ[2] + r * Z[b];
   }
-  function drawThreads() { // each working session's skills, in the order it took them up, joined in ink
+  function drawThreads() { // each working session's skills, in the order it took them up, joined in its colour
     ctx.lineCap = 'round'; ctx.lineWidth = 1.8;
     for (const th of threads.values()) {
       const a = th.a, b = th.b, al = Math.min(ACT[a], ACT[b]) * Math.min(PV[a], PV[b]);
       if (al < .02 || !PS[a] || !PS[b]) continue;
       threadCtl(a, b, TQ);
       if (!proj(TQ[0], TQ[1], TQ[2], P4)) continue;
-      ctx.strokeStyle = `rgba(${RUNC},${(.85 * al).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(${th.c},${(.85 * al).toFixed(3)})`;
       ctx.beginPath(); ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(P4[0], P4[1], PX[b], PY[b]); ctx.stroke();
     }
   }
   const DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
-  function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill, orange when picked
+  function drawSomas() { // crisp dots: grey where nothing runs, its session's colour while one uses the skill, orange when picked
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     for (let f = core.length; f < SB; f++) core.push(new Path2D());
     const dimCore = new Path2D(), solo = [], hot = [];
@@ -579,20 +600,20 @@
       ctx.beginPath(); ctx.arc(PX[i], PY[i], coreR(i, PS[i]), 0, TAU); ctx.fill();
     }
     hot.sort((p, q) => (p === sel) - (q === sel) || PS[p] - PS[q]); // the far ones first, the one picked on top
-    for (const i of hot) { // in use: ink, a size up, with a fine ring round it that grows and shrinks while it runs;
-      // an impulse arriving darkens it for a moment. The one picked is the same, in orange, and keeps its ring when idle.
+    for (const i of hot) { // in use: its session's colour, a size up, with a fine ring round it that grows and shrinks while it runs;
+      // an impulse arriving tints it for a moment. The one picked is the same, in orange, and keeps its ring when idle.
       const me = i === sel, a = ACT[i], s = me ? 1 : Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
-      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? SELC : mix(GREY, RUNC, s)})`;
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? SELC : mix(GREY, TINT[i], s)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
       if (!me && a < .02) continue;
       const al = me ? .95 - .35 * PULSE * a : (.9 - .35 * PULSE) * a;
-      ctx.strokeStyle = `rgba(${me ? SELC : RUNC},${al.toFixed(3)})`; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgba(${me ? SELC : TINT[i]},${al.toFixed(3)})`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3 + 4.5 * PULSE * a, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
   const IP = new Float64Array(3);
-  function drawImpulses(now) { // a dot running along a link, with a short ink stroke of the link behind it
+  function drawImpulses(now) { // a dot running along a link, with a short stroke of the link behind it, in the session's colour
     ctx.lineCap = 'round';
     for (const m of impulses) {
       const u = (now - m.t0) / m.dur;
@@ -608,18 +629,19 @@
         if (q) ctx.lineTo(P4[0], P4[1]); else ctx.moveTo(P4[0], P4[1]);
       }
       if (!ok) continue;
-      ctx.strokeStyle = `rgba(${RUNC},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${RUNC})`;
+      ctx.strokeStyle = `rgba(${m.c},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${m.c})`;
       ctx.beginPath(); ctx.arc(P4[0], P4[1], 2.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   function drawSignals(now) { // a session moving on to its next skill: a dot runs the arc from the one before
-    ctx.fillStyle = `rgb(${RUNC})`; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     for (const s of signals) {
       const u = (now - s.t0) / s.dur;
       if (u < 0 || u >= 1) continue;
       threadPt(s.a, s.b, ease(u), Q3);
       if (!proj(Q3[0], Q3[1], Q3[2], P4)) continue;
+      ctx.fillStyle = `rgb(${s.c})`;
       ctx.beginPath(); ctx.arc(P4[0], P4[1], 3.8, 0, TAU); ctx.fill(); ctx.stroke();
     }
   }
@@ -717,7 +739,7 @@
       say(t2, G2, '120,127,138', .92 * a, lx, ly + 7, true);
     }
     for (const t of tags) {
-      say(nm(t.i), t.font, t.run ? RUNC : '96,103,114', t.run ? 1 : .92, t.x, t.y);
+      say(nm(t.i), t.font, t.run ? TINT[t.i] : '96,103,114', t.run ? 1 : .92, t.x, t.y);
       if (t.who) say(t.who, WHO, '96,103,114', .95, t.x + t.nw + 8, t.y);
     }
     const NF = `500 10.5px ${FONT}`, want = WANT;
@@ -766,7 +788,28 @@
   const ACT = new Float32Array(N); // 0 grey … 1 ink, easing towards whether the skill runs now
   const RUN = new Uint8Array(N); // 1 while a working session is using the skill
   const runBy = new Map(); // a running skill -> the names of the sessions using it
-  const threads = new Map(); // 'a>b' -> {a, b, live}: a session's skills in the order it took them up
+  const threads = new Map(); // 'a>b' -> {a, b, live, c}: a session's skills in the order it took them up, in its colour
+  // Each working session gets a colour of its own, drawn at random the first time the page sees it and kept from then on;
+  // two sessions listed together never share one while there are colours left. Orange is left out: it marks your pick.
+  const HUES = ['214,48,49', '37,99,235', '22,150,72', '139,62,224', '214,51,132', '12,140,140', '176,124,8', '14,150,200', '140,84,48'];
+  const HUE_KEY = 'skill-net-session-colours';
+  let hueOf = {}; // session id -> its place in HUES
+  try { hueOf = JSON.parse(localStorage.getItem(HUE_KEY)) || {}; } catch (e) { hueOf = {}; }
+  const hue = s => (s && HUES[hueOf[s.id]]) || RUNC;
+  function assignHues() {
+    let fresh = false;
+    for (const s of sessions) {
+      if (HUES[hueOf[s.id]]) continue;
+      const taken = new Set(sessions.map(x => hueOf[x.id])), all = HUES.map((_, k) => k), free = all.filter(k => !taken.has(k));
+      const pool = free.length ? free : all;
+      hueOf[s.id] = pool[Math.floor(Math.random() * pool.length)]; fresh = true;
+    }
+    if (!fresh) return;
+    const ids = Object.keys(hueOf);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 60))) delete hueOf[id]; // the oldest go first
+    try { localStorage.setItem(HUE_KEY, JSON.stringify(hueOf)); } catch (e) { /* private mode: a colour lasts as long as the page */ }
+  }
+  const TINT = new Array(N).fill(RUNC); // the colour a skill shows while it runs or as an impulse reaches it: its session's
   const signals = [];
   // Like neurons: each step a working session takes (a tool call) fires the skills it has taken up, and impulses run
   // out along their links to the skills closest to them, which darken for a moment as one arrives. No step, no impulse.
@@ -779,14 +822,14 @@
     for (const k of all) { const i = skillIndex(k.name); if (i >= 0 && !seen.has(i)) { seen.add(i); out.push(i); } }
     return out;
   };
-  function fire(own) {
+  function fire(own, c) {
     if (RM || !own.length) return;
     const t = performance.now();
     let budget = 8;
     own.slice(0, 6).forEach((i, n) => {
       for (const [j, k] of strong[i].slice(0, n ? 1 : 4)) {
         if (budget-- <= 0) return;
-        impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400) });
+        impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400), c });
       }
     });
     dirty = true;
@@ -812,7 +855,10 @@
     for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
     for (let q = impulses.length - 1; q >= 0; q--) {
       const m = impulses[q];
-      if (now - m.t0 >= m.dur) { SPK[m.to] = Math.min(1, SPK[m.to] + .85); impulses.splice(q, 1); }
+      if (now - m.t0 >= m.dur) {
+        if (!RUN[m.to] && ACT[m.to] < .02) TINT[m.to] = m.c;
+        SPK[m.to] = Math.min(1, SPK[m.to] + .85); impulses.splice(q, 1);
+      }
     }
     const fade = Math.exp(-dt / .7);
     for (let i = 0; i < N; i++) if (SPK[i]) { busy = true; SPK[i] = SPK[i] < .01 ? 0 : SPK[i] * fade; }
@@ -821,28 +867,33 @@
   function applyState(st) {
     if (st.built && D.built && st.built !== D.built) reloadSoon(st.built); // the page was rebuilt: go over to the new one
     sessions = Array.isArray(st.sessions) ? st.sessions : [];
+    assignHues();
     RUN.fill(0); runBy.clear();
     for (const th of threads.values()) th.live = false;
     for (const s of sessions) {
       const chain = []; // in the order the session took them up
       for (const k of [...(s.loaded || []), ...(s.skills || [])]) { k.i = skillIndex(k.name); if (k.i >= 0 && !chain.includes(k.i)) chain.push(k.i); }
       if (!s.busy) continue;
-      for (const i of chain) { RUN[i] = 1; if (!runBy.has(i)) runBy.set(i, []); runBy.get(i).push(s.name); }
-      for (let q = 1; q < chain.length; q++) threads.set(chain[q - 1] + '>' + chain[q], { a: chain[q - 1], b: chain[q], live: true });
+      const c = hue(s);
+      for (const i of chain) { // a skill two sessions share keeps the colour of the first
+        if (!RUN[i]) TINT[i] = c;
+        RUN[i] = 1; if (!runBy.has(i)) runBy.set(i, []); runBy.get(i).push(s.name);
+      }
+      for (let q = 1; q < chain.length; q++) threads.set(chain[q - 1] + '>' + chain[q], { a: chain[q - 1], b: chain[q], live: true, c });
     }
     renderSessions();
     if (sel >= 0) { renderRun(sel); renderRel(sel); measureCard(); }
     dirty = true;
   }
   function onAct(a) { // the moment something happens; the state that follows says what runs
-    const s = sessions.find(x => x.id === a.sid), own = s ? activeOf(s) : [];
+    const s = sessions.find(x => x.id === a.sid), own = s ? activeOf(s) : [], c = hue(s);
     if (a.type === 'skill') {
       const i = skillIndex(a.skill);
       if (i < 0) return;
       const before = a.again ? [] : own.filter(j => j !== i);
       // moving on from the skill before: a signal runs across to the new one
-      if (before.length && !RM) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100 });
-    } else if (a.type === 'tool' && s && s.busy && !a.skill) fire(own); // a step of work: its skills fire
+      if (before.length && !RM) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100, c });
+    } else if (a.type === 'tool' && s && s.busy && !a.skill) fire(own, c); // a step of work: its skills fire
     dirty = true;
   }
   const el = (tag, cls, text) => {
@@ -858,9 +909,10 @@
   const STATUS = { busy: 'Working', idle: 'Idle' };
   const VIA = { Skill: 'called with the Skill tool', '/': 'called with a slash command', file: 'a file in it was read or edited' };
   const FEED = { on: 'Live', wait: 'Connecting…', lost: 'Reconnecting…', off: 'Offline' };
-  function skillChip(i, on, title) { // a skill as a chip that flies to it
+  function skillChip(i, on, title, c) { // a skill as a chip that flies to it; in use, it takes the session's colour
     const b = el('button', 'chip' + (on ? ' on' : ''), nm(i));
     b.type = 'button'; b.title = title;
+    if (on) b.style.setProperty('--run', `rgb(${c || TINT[i]})`);
     b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
     return b;
   }
@@ -891,6 +943,7 @@
     for (const s of sessions) {
       const li = el('li', 'sx' + (s.busy ? ' busy' : '')), dot = el('span', 'dot');
       dot.setAttribute('aria-hidden', 'true');
+      if (s.busy) li.style.setProperty('--run', `rgb(${hue(s)})`);
       const st = el('span', 'st num', s.cloud ? `Cloud · ${ago(s.last)}` : `${STATUS[s.status] || (s.busy ? 'Working' : 'Idle')} · ${ago(s.since || s.last)}`);
       if (s.cloud) st.title = `Its latest message came in ${ago(s.last) === 'just now' ? 'just now' : ago(s.last) + ' ago'}`;
       li.append(dot, el('span', 'nm', s.name), st);
@@ -917,7 +970,7 @@
         const chips = el('span', 'chips');
         for (const k of used) {
           const how = VIA[k.via] || '';
-          if (k.i >= 0) chips.append(skillChip(k.i, s.busy, 'In use: ' + how));
+          if (k.i >= 0) chips.append(skillChip(k.i, s.busy, 'In use: ' + how, hue(s)));
           else { const b = el('button', 'chip', k.name); b.type = 'button'; b.disabled = true; b.title = 'Not in the network'; chips.append(b); }
         }
         li.append(chips);
@@ -941,6 +994,7 @@
     const r = $('cRun'), who = runBy.get(i);
     r.hidden = feed !== 'on';
     r.classList.toggle('on', !!who);
+    if (who) r.style.setProperty('--run', `rgb(${TINT[i]})`); else r.style.removeProperty('--run');
     $('cRunText').textContent = who ? `In use in ${who.join(', ')}` : 'Not in use';
   }
   function setFeed(f) {
@@ -1123,7 +1177,7 @@
   let tap = { t: -1e9, x: 0, y: 0 };
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no auto-scroll on the middle button
-  let rtap = { t: 0, x: 0, y: 0 };
+  let rtap = { t: 0, x: 0, y: 0 }, mtap = { t: 0, x: 0, y: 0 };
   cv.addEventListener('pointerdown', e => {
     if (!ready) return;
     if (e.button === 2) { // the right button only does one thing: pressed twice, the view goes back to the start
@@ -1143,8 +1197,9 @@
     }
     // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
     drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: e.shiftKey && !e.ctrlKey, zoom: e.ctrlKey,
-      still: e.pointerType === 'mouse' && e.button === 0 };
-    // as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks
+      still: NAV === 'mouse' && e.pointerType === 'mouse' && e.button === 0, mid: e.pointerType === 'mouse' && e.button === 1 };
+    // with a mouse, as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks.
+    // With a touchpad there is no middle button, so a press and drag does the same
     touched();
   });
   cv.addEventListener('pointermove', e => {
@@ -1164,6 +1219,7 @@
     const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { // the hand takes over
       drag.moved = true; cv.classList.add('drag'); hideTip();
+      if (drag.mid && NAV !== 'mouse') setNav('mouse'); // a middle button held and dragged: a mouse
       if (drag.pan || drag.zoom) { fly = null; zoomTo = null; } else freePitch(); // a flight keeps closing in while you turn
       wy = wp = 0;
     }
@@ -1184,10 +1240,16 @@
     if (!drag) return;
     const d = drag; drag = null; cv.classList.remove('drag');
     if (!d.moved) {
+      if (d.mid) { // a middle click is what a three-finger tap arrives as, where the system sends one: twice, and the view goes back
+        const now = performance.now(), again = now - mtap.t < 500 && Math.hypot(e.clientX - mtap.x, e.clientY - mtap.y) < 24;
+        mtap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+        if (again) { resetView(); touched(); }
+        return;
+      }
       if (d.pan || d.zoom) return;
       const now = performance.now(), again = now - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14;
-      tap = { t: now, x: e.clientX, y: e.clientY };
-      if (again) return; // the second click of a double-click: the first one is already flying there
+      tap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+      if (again) { resetView(); return; } // a double click or double tap, anywhere: back to the starting view
       const g = pickGroup(e.clientX, e.clientY), i = g >= 0 ? -1 : pick(e.clientX, e.clientY);
       if (g >= 0) setFocusGroup(focusGroup === g ? -1 : g, focusGroup !== g); // a group name: that group alone, or all again
       else if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
@@ -1203,10 +1265,46 @@
     if (hovGroup >= 0) { hovGroup = -1; dirty = true; }
     if (!drag) hideTip();
   });
+  let ctrlHeld = false; // the real Ctrl key: a touchpad pinch also arrives as a wheel "with Ctrl", in much smaller steps
+  addEventListener('keydown', e => { if (e.key === 'Control') ctrlHeld = true; }, true);
+  addEventListener('keyup', e => { if (e.key === 'Control') ctrlHeld = false; }, true);
+  addEventListener('blur', () => { ctrlHeld = false; });
+  // A mouse wheel or a touchpad, told apart by how the wheel events arrive. Sure signs switch at once; the weaker ones
+  // (how a movement starts, how fast its steps follow) must agree twice running.
+  let lastWheel = 0, hunch = '', hunchN = 0;
+  function sense(e, now) {
+    const v = Math.abs(e.deltaY), gap = now - lastWheel;
+    lastWheel = now;
+    let g = '', sure = true;
+    if (e.deltaMode !== 0) g = 'mouse'; // lines or pages, not pixels: a wheel
+    else if (e.ctrlKey && !ctrlHeld) g = 'touchpad'; // a pinch
+    else if (e.deltaX && !e.shiftKey) g = 'touchpad'; // sideways too: two fingers
+    else if (v && v % 4.000244140625 === 0) g = 'mouse'; // Chrome on a Mac: whole notches of a wheel
+    else {
+      sure = false;
+      if (gap > 150) g = v >= 50 ? 'mouse' : v && v < 4 ? 'touchpad' : ''; // it starts with a notch, or with a finger setting off
+      else if (gap < 50 && v && v < 50) g = 'touchpad'; // a quick run of small steps
+    }
+    if (!g) return;
+    if (!sure && g !== hunch) { hunch = g; hunchN = 1; return; }
+    if (!sure && ++hunchN < 2) return;
+    hunch = ''; hunchN = 0;
+    if (g !== NAV) setNav(g);
+  }
   cv.addEventListener('wheel', e => {
     e.preventDefault();
-    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-    zoomAt(e.clientX, e.clientY, Math.exp(-dy * .0015));
+    sense(e, performance.now());
+    const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * u, dy = e.deltaY * u;
+    if (e.ctrlKey && !ctrlHeld) { zoomAt(e.clientX, e.clientY, Math.exp(-dy * .012)); return; } // a pinch
+    if (NAV !== 'touchpad' || e.ctrlKey || e.metaKey) { zoomAt(e.clientX, e.clientY, Math.exp(-dy * .0015)); return; } // a wheel, or Ctrl/Cmd + two fingers
+    if (!ready) return;
+    hideTip();
+    if (e.shiftKey) { fly = null; zoomTo = null; setView(); panBy(-dx, -dy); } // Shift + two fingers slide it
+    else { // two fingers turn it, the way a drag does
+      freePitch(); wy = wp = 0;
+      cam.yaw -= dx * ROT * .8; cam.pitch = clamp(cam.pitch - dy * ROT * .8, -PMAX, PMAX);
+    }
+    touched();
   }, { passive: false });
 
   // ---------- the opened skill ----------
@@ -1227,7 +1325,7 @@
     const d = $('cDesc');
     $('cMore').hidden = !d.classList.contains('open') && d.scrollHeight <= d.clientHeight + 1;
   }
-  function renderRel(i) { // its closest skills as chips, in ink while one of them runs
+  function renderRel(i) { // its closest skills as chips, in its session's colour while one of them runs
     const list = $('cRelList'), rel = related(i), had = list.contains(document.activeElement);
     list.replaceChildren();
     for (const j of rel.slice(0, 8)) list.append(skillChip(j, !!RUN[j], glabel(gp(j)) + (RUN[j] ? ' · running' : '')));
@@ -1301,7 +1399,7 @@
       li.id = 'hit' + n; li.setAttribute('role', 'option');
       if (h.at >= 0) name.append(h.name.slice(0, h.at), el('mark', '', h.name.slice(h.at, h.at + h.len)), h.name.slice(h.at + h.len));
       else name.textContent = h.name;
-      if (h.i !== undefined && RUN[h.i]) li.classList.add('on');
+      if (h.i !== undefined && RUN[h.i]) { li.classList.add('on'); li.style.setProperty('--run', `rgb(${TINT[h.i]})`); }
       li.append(name, el('span', 'g', h.g !== undefined ? `Group · ${plural(gSize[h.g])}` : glabel(gp(h.i)) + (h.at < 0 ? ' · in description' : '')));
       li.addEventListener('pointerdown', e => { e.preventDefault(); pickHit(n); });
       li.addEventListener('pointermove', () => { if (hitAt !== n) { hitAt = n; markHit(); } });
@@ -1335,6 +1433,31 @@
     } else if (e.key === 'Enter') { e.preventDefault(); pickHit(hitAt >= 0 ? hitAt : 0); }
     else if (e.key === 'Escape') { e.stopPropagation(); if (q.value) { q.value = ''; hits = []; showHits(); } else q.blur(); }
   });
+
+  // ---------- navigation: a mouse or a touchpad ----------
+  // With a touchpad: two fingers turn the network (with Shift they slide it), a pinch or Cmd/Ctrl + two fingers zooms, a
+  // press and drag turns it too, and 0, a double tap or a double tap with two fingers goes back to the start. A page never sees three
+  // fingers on a touchpad: where the system turns a three-finger tap into a middle click (Linux, Windows when set so, a
+  // Mac with a helper app), two of them reset the view as well. A Mac alone sends nothing for it.
+  const NAVSEEN_KEY = 'skill-net-nav-seen';
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+  function setNav(mode, quiet) { // the page noticed a mouse or a touchpad: the network answers to its gestures from now on
+    NAV = mode === 'mouse' ? 'mouse' : 'touchpad';
+    if (!quiet) { try { localStorage.setItem(NAVSEEN_KEY, NAV); } catch (e) { /* no storage: it guesses again next time */ } }
+  }
+  { // until the first movement tells: what it was last time, else a touchpad on a Mac, which rarely has a middle button
+    let seen = null;
+    try { seen = localStorage.getItem(NAVSEEN_KEY); } catch (e) { /* no storage */ }
+    setNav(seen === 'mouse' || seen === 'touchpad' ? seen : MAC ? 'touchpad' : 'mouse', true);
+  }
+
+  for (const g of document.querySelectorAll('.glass')) { // the glint on a glass panel follows the pointer across it
+    g.addEventListener('pointermove', e => {
+      const r = g.getBoundingClientRect();
+      g.style.setProperty('--gx', `${(e.clientX - r.left).toFixed(0)}px`); g.style.setProperty('--gy', `${(e.clientY - r.top).toFixed(0)}px`);
+    });
+    g.addEventListener('pointerleave', () => { g.style.removeProperty('--gx'); g.style.removeProperty('--gy'); });
+  }
 
   const FOLD_KEY = 'skill-net-sessions-folded';
   function foldSessions(fold) { // the panel down to its title bar, and the next visit opens it the same way
