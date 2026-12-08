@@ -58,20 +58,18 @@
 
   /* the Claude sessions on this machine, each working one in its own colour; it folds to its title bar */
   .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; } /* folded: 40px, as tall as search */
-  /* liquid glass: a clear pane with some thickness. The network shows through it, bent and softened; a bright rim catches
-     the light, the lower edge is a little darker, and a glint follows the pointer */
+  /* liquid glass, as Apple draws it: a clear pane that blurs and brightens what is behind it, a thin bright rim that
+     catches the light at the top and fades along the sides, a soft shadow, and a faint glint that follows the pointer */
   .glass { isolation: isolate; border-color: transparent;
-    background: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .18) 46%, rgba(233, 239, 247, .30));
-    -webkit-backdrop-filter: blur(9px) saturate(180%); backdrop-filter: blur(9px) saturate(180%);
-    backdrop-filter: url(#liquid) blur(5px) saturate(180%) brightness(1.03); /* where a filter can bend what is behind */
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 12px 18px -14px rgba(255, 255, 255, .95),
-      inset 0 -16px 22px -18px rgba(54, 76, 110, .30), inset 0 0 0 1px rgba(255, 255, 255, .30),
-      0 0 0 .5px rgba(17, 20, 24, .12), 0 2px 4px rgba(17, 20, 24, .05), 0 10px 24px -8px rgba(17, 20, 24, .16),
-      0 26px 48px -18px rgba(17, 20, 24, .20); }
+    background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
+    -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.06); backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .5),
+      inset 0 0 14px rgba(255, 255, 255, .45), inset 0 -6px 12px -8px rgba(17, 20, 24, .10),
+      0 0 0 .5px rgba(17, 20, 24, .08), 0 8px 28px -6px rgba(17, 20, 24, .12); }
   .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-    background: radial-gradient(220px circle at var(--gx, 18%) var(--gy, -10%), rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 62%); }
+    background: radial-gradient(180px circle at var(--gx, 20%) var(--gy, 0%), rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 70%); }
   .glass::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; /* the rim */
-    background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, .25) 30%, rgba(96, 118, 150, .34) 68%, rgba(255, 255, 255, .9));
+    background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .35) 35%, rgba(255, 255, 255, .15) 65%, rgba(255, 255, 255, .6));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
   .glass .sx-fold { border-radius: 11px; } /* the panel's radius less its padding and rim */
@@ -121,7 +119,7 @@
   .search { right: 20px; top: 20px; width: 272px; }
   .field { position: relative; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border-radius: 999px;
     border: 1px solid transparent; color: var(--ink-2); cursor: text; } /* glass, like the sessions panel */
-  .field:focus-within::after { background: linear-gradient(135deg, rgba(17, 20, 24, .5), rgba(17, 20, 24, .26)); } /* its rim darkens */
+  .field:focus-within::after { background: linear-gradient(135deg, rgba(17, 20, 24, .28), rgba(17, 20, 24, .12)); } /* its rim darkens */
   .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
   .field input::placeholder { color: var(--ink-2); }
   .results { list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto; border-radius: 14px;
@@ -204,15 +202,8 @@
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each working Claude session has a colour of its own, drawn at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
+  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each time a Claude session starts working it draws a colour at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
 <h1 class="sr-only">Skill network</h1>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><!-- bends what lies behind a glass panel -->
-  <filter id="liquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".011 .017" numOctaves="2" seed="7" result="noise"/>
-    <feGaussianBlur in="noise" stdDeviation="2.5" result="soft"/>
-    <feDisplacementMap in="SourceGraphic" in2="soft" scale="22" xChannelSelector="R" yChannelSelector="G"/>
-  </filter>
-</svg>
 
 <section class="ui panel glass sessions" id="sessions" aria-labelledby="sxTitle">
   <div class="sx-head">
@@ -789,25 +780,25 @@
   const RUN = new Uint8Array(N); // 1 while a working session is using the skill
   const runBy = new Map(); // a running skill -> the names of the sessions using it
   const threads = new Map(); // 'a>b' -> {a, b, live, c}: a session's skills in the order it took them up, in its colour
-  // Each working session gets a colour of its own, drawn at random the first time the page sees it and kept from then on;
-  // two sessions listed together never share one while there are colours left. Orange is left out: it marks your pick.
+  // Each time a session starts working it draws a new colour at random, and keeps it until that run ends; two sessions
+  // at work together never share one while there are colours left, and a new run never repeats the colour of the one
+  // before. Orange is left out: it marks your pick.
   const HUES = ['214,48,49', '37,99,235', '22,150,72', '139,62,224', '214,51,132', '12,140,140', '176,124,8', '14,150,200', '140,84,48'];
-  const HUE_KEY = 'skill-net-session-colours';
-  let hueOf = {}; // session id -> its place in HUES
-  try { hueOf = JSON.parse(localStorage.getItem(HUE_KEY)) || {}; } catch (e) { hueOf = {}; }
-  const hue = s => (s && HUES[hueOf[s.id]]) || RUNC;
+  const hueOf = new Map(); // session id -> {k: its place in HUES, off: when its run ended, 0 while it works}
+  const hue = s => { const h = s && hueOf.get(s.id); return h && s.busy ? HUES[h.k] : RUNC; };
   function assignHues() {
-    let fresh = false;
+    const now = Date.now(), all = HUES.map((_, k) => k), working = new Set();
     for (const s of sessions) {
-      if (HUES[hueOf[s.id]]) continue;
-      const taken = new Set(sessions.map(x => hueOf[x.id])), all = HUES.map((_, k) => k), free = all.filter(k => !taken.has(k));
-      const pool = free.length ? free : all;
-      hueOf[s.id] = pool[Math.floor(Math.random() * pool.length)]; fresh = true;
+      if (!s.busy) continue;
+      working.add(s.id);
+      const h = hueOf.get(s.id);
+      if (h && (!h.off || now - h.off < 4000)) { h.off = 0; continue; } // the same run: a short pause is not an end
+      const taken = new Set(sessions.filter(x => x !== s && x.busy && hueOf.has(x.id)).map(x => hueOf.get(x.id).k));
+      let pool = all.filter(k => !taken.has(k) && (!h || k !== h.k));
+      if (!pool.length) pool = all.filter(k => !h || k !== h.k);
+      hueOf.set(s.id, { k: pool[Math.floor(Math.random() * pool.length)], off: 0 });
     }
-    if (!fresh) return;
-    const ids = Object.keys(hueOf);
-    for (const id of ids.slice(0, Math.max(0, ids.length - 60))) delete hueOf[id]; // the oldest go first
-    try { localStorage.setItem(HUE_KEY, JSON.stringify(hueOf)); } catch (e) { /* private mode: a colour lasts as long as the page */ }
+    for (const [id, h] of hueOf) if (!working.has(id) && !h.off) h.off = now; // its run ended: the next one draws again
   }
   const TINT = new Array(N).fill(RUNC); // the colour a skill shows while it runs or as an impulse reaches it: its session's
   const signals = [];
@@ -1451,6 +1442,53 @@
     setNav(seen === 'mouse' || seen === 'touchpad' ? seen : MAC ? 'touchpad' : 'mouse', true);
   }
 
+  // Liquid glass bends light at its edges like a lens: near the rim, what lies behind is pulled in towards the middle and
+  // seen magnified, while the middle stays clear. A map for each panel says how far each point is pushed (red sideways,
+  // green up and down); it is drawn again whenever the panel changes size. Only Chromium can bend what lies behind an
+  // element; elsewhere the panels keep the plain blur.
+  const LENS_OK = !!window.chrome && CSS.supports('backdrop-filter', 'url(#a) blur(1px)');
+  function lensMap(w, h, rad, band) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data, hw = w / 2, hh = h / 2, r = Math.min(rad, hw, hh);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const px = x + .5 - hw, py = y + .5 - hh, qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
+      let nx, ny, dist; // the way out through the nearest edge, and how far inside it the point lies
+      if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = qx / l; ny = qy / l; dist = r - l; }
+      else if (qx > qy) { nx = 1; ny = 0; dist = r - qx; } else { nx = 0; ny = 1; dist = r - qy; }
+      nx *= Math.sign(px) || 1; ny *= Math.sign(py) || 1;
+      const t = clamp(1 - dist / band, 0, 1), a = t * t * (3 - 2 * t), o = (y * w + x) * 4;
+      d[o] = 128 + nx * a * 127; d[o + 1] = 128 + ny * a * 127; d[o + 2] = 128; d[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }
+  if (LENS_OK) {
+    const NS = 'http://www.w3.org/2000/svg', defs = document.createElementNS(NS, 'svg');
+    defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.setAttribute('aria-hidden', 'true');
+    defs.style.position = 'absolute'; document.body.append(defs);
+    document.querySelectorAll('.glass').forEach((el, n) => {
+      const id = 'lens' + n, f = document.createElementNS(NS, 'filter'), im = document.createElementNS(NS, 'feImage');
+      const dm = document.createElementNS(NS, 'feDisplacementMap');
+      f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB'); f.setAttribute('filterUnits', 'userSpaceOnUse');
+      f.setAttribute('x', '0'); f.setAttribute('y', '0');
+      im.setAttribute('x', '0'); im.setAttribute('y', '0'); im.setAttribute('result', 'map'); im.setAttribute('preserveAspectRatio', 'none');
+      dm.setAttribute('in', 'SourceGraphic'); dm.setAttribute('in2', 'map');
+      dm.setAttribute('xChannelSelector', 'R'); dm.setAttribute('yChannelSelector', 'G');
+      f.append(im, dm); defs.append(f);
+      let last = '';
+      const draw = () => {
+        const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight), key = w + 'x' + h;
+        if (!w || !h || key === last) return;
+        last = key;
+        const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, band = Math.min(22, h / 2);
+        f.setAttribute('width', w); f.setAttribute('height', h); im.setAttribute('width', w); im.setAttribute('height', h);
+        im.setAttribute('href', lensMap(w, h, rad, band));
+        dm.setAttribute('scale', String(-Math.round(band * 1.5))); // negative: take from further in, so the edge magnifies
+        el.style.backdropFilter = `url(#${id}) blur(2.5px) saturate(190%) brightness(1.06)`;
+      };
+      new ResizeObserver(draw).observe(el); draw();
+    });
+  }
   for (const g of document.querySelectorAll('.glass')) { // the glint on a glass panel follows the pointer across it
     g.addEventListener('pointermove', e => {
       const r = g.getBoundingClientRect();
