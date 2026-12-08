@@ -294,7 +294,7 @@
   let fly = null, zoomTo = null, drag = null, pinch = null, wy = 0, wp = 0, spinDir = 1, ptr = null;
   let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
-  const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d'), card = $('card'), tip = $('tip');
+  const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d', { alpha: false }), card = $('card'), tip = $('tip');
 
   // ---------- layout: a force layout in 3D; every group is pulled into its own cluster ----------
   const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
@@ -465,7 +465,7 @@
   function draw(now) {
     setView();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height); // an opaque canvas: nothing under it to blend
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     for (let i = 0; i < N; i++) {
       if (proj(X[i], Y[i], Z[i], P4)) { PX[i] = P4[0]; PY[i] = P4[1]; PS[i] = P4[2]; PF[i] = P4[3]; PV[i] = nearFade(FL / P4[2]); }
@@ -482,34 +482,48 @@
     placeCard(); placeTip();
   }
   const BANDS = 16, SB = 12; // depth steps for the lines and the dots: fine enough that turning never shows a step
-  function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
-    const focus = focusOn(), base = [], cross = [];
-    for (let b = 0; b < BANDS; b++) { base.push(new Path2D()); cross.push(new Path2D()); }
-    const dim = new Path2D(), hot = new Path2D();
+  // no new objects per frame: each link gets a slot (a depth step, near or across groups), then each slot is one stroke
+  const SLOT = new Int16Array(L), LQX = new Float32Array(L), LQY = new Float32Array(L), DIM = 2 * BANDS, HOT = DIM + 1;
+  const BAND_W = [], BAND_C = [[], []];
+  for (let f = 0; f < BANDS; f++) {
+    const t = (f + .5) / BANDS; BAND_W.push(.55 + .7 * t);
+    for (const fo of [0, 1]) { const al = (.16 + .4 * t * t) * (fo ? .85 : 1); BAND_C[fo].push(`rgba(${GREY},${al.toFixed(3)})`, `rgba(${GREY},${(al * .75).toFixed(3)})`); }
+  }
+  const DIM_C = `rgba(${GREY},.12)`;
+  function strokeSlot(slot) {
+    ctx.beginPath();
+    let any = false;
     for (let k = 0; k < L; k++) {
+      if (SLOT[k] !== slot) continue;
+      const a = links[k][0], b = links[k][1];
+      ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(LQX[k], LQY[k], PX[b], PY[b]); any = true;
+    }
+    if (any) ctx.stroke();
+  }
+  function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
+    const focus = focusOn(), used = new Uint8Array(HOT + 1);
+    for (let k = 0; k < L; k++) {
+      SLOT[k] = -1;
       const a = links[k][0], b = links[k][1];
       if (!PS[a] || !PS[b] || !proj(QX[k], QY[k], QZ[k], P4)) continue;
       const x0 = PX[a], y0 = PY[a], x1 = PX[b], y1 = PY[b], qx = P4[0], qy = P4[1];
       if (Math.max(x0, x1, qx) < 0 || Math.min(x0, x1, qx) > W || Math.max(y0, y1, qy) < 0 || Math.min(y0, y1, qy) > H) continue;
-      let p;
-      if (sel >= 0 && (a === sel || b === sel)) p = hot;
+      let slot;
+      if (sel >= 0 && (a === sel || b === sel)) slot = HOT;
       else if (PV[a] < .4 || PV[b] < .4) continue; // brushing past the camera
-      else if (focus && !(isOn(a) && isOn(b))) p = dim;
-      else {
-        const f = Math.min(BANDS - 1, (((PF[a] + PF[b]) / 2) * BANDS) | 0);
-        p = CROSS[k] ? cross[f] : base[f];
-      }
-      p.moveTo(x0, y0); p.quadraticCurveTo(qx, qy, x1, y1);
+      else if (focus && !(isOn(a) && isOn(b))) slot = DIM;
+      else slot = Math.min(BANDS - 1, (((PF[a] + PF[b]) / 2) * BANDS) | 0) + (CROSS[k] ? BANDS : 0);
+      SLOT[k] = slot; LQX[k] = qx; LQY[k] = qy; used[slot] = 1;
     }
     ctx.lineCap = 'round';
-    ctx.lineWidth = .7; ctx.strokeStyle = `rgba(${GREY},.12)`; ctx.stroke(dim);
+    if (used[DIM]) { ctx.lineWidth = .7; ctx.strokeStyle = DIM_C; strokeSlot(DIM); }
+    const cols = BAND_C[focus ? 1 : 0];
     for (let f = 0; f < BANDS; f++) { // far links thin and pale, near ones a little stronger
-      const t = (f + .5) / BANDS, al = (.16 + .4 * t * t) * (focus ? .85 : 1);
-      ctx.lineWidth = .55 + .7 * t;
-      ctx.strokeStyle = `rgba(${GREY},${al.toFixed(3)})`; ctx.stroke(base[f]);
-      ctx.strokeStyle = `rgba(${GREY},${(al * .75).toFixed(3)})`; ctx.stroke(cross[f]);
+      ctx.lineWidth = BAND_W[f];
+      if (used[f]) { ctx.strokeStyle = cols[2 * f]; strokeSlot(f); }
+      if (used[f + BANDS]) { ctx.strokeStyle = cols[2 * f + 1]; strokeSlot(f + BANDS); }
     }
-    ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(96,103,114,.75)'; ctx.stroke(hot);
+    if (used[HOT]) { ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(96,103,114,.75)'; strokeSlot(HOT); }
   }
   const TQ = new Float64Array(3);
   function threadCtl(a, b, o) { // the bend of the arc from skill a to skill b: away from the middle of the network
@@ -533,6 +547,7 @@
       ctx.beginPath(); ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(P4[0], P4[1], PX[b], PY[b]); ctx.stroke();
     }
   }
+  const DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
   function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     for (let f = core.length; f < SB; f++) core.push(new Path2D());
@@ -554,7 +569,7 @@
     }
     ctx.globalAlpha = 1;
     // many fine steps of depth, so a dot turning away fades instead of dropping a shade at a time
-    for (let f = 0; f < SB; f++) { ctx.fillStyle = `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`; ctx.fill(core[f]); }
+    for (let f = 0; f < SB; f++) { ctx.fillStyle = DOT_C[f]; ctx.fill(core[f]); }
     ctx.fillStyle = `rgba(${GREY},.3)`; ctx.fill(dimCore);
     for (const i of solo) {
       ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${GREY})`;
@@ -621,10 +636,12 @@
   // Canvas text snaps to whole pixels up and down, so a name on a slowly turning network would hop a pixel at a time.
   // Each name is drawn once, a few times larger, into a small image; moved as an image it glides by parts of a pixel.
   const SPR = new Map(), HAS_LS = 'letterSpacing' in ctx;
-  function sprite(text, font, rgb, ls) {
+  let sprBudget = Infinity; // how many new text images this frame may still make
+  function sprite(text, font, rgb, ls, lazy) {
     const key = font + '|' + rgb + '|' + ls + '|' + text;
     let s = SPR.get(key);
     if (s) return s;
+    if (lazy) { if (sprBudget <= 0) return null; sprBudget--; } // the rest wait a frame and fade in then
     if (SPR.size > 3000) SPR.clear();
     const S = Math.max(3, Math.ceil(DPR * 2)), px = parseFloat(/([\d.]+)px/.exec(font)[1]);
     ctx.font = font; if (HAS_LS) ctx.letterSpacing = ls + 'px';
@@ -639,9 +656,10 @@
     s = { c, w, h, tw }; SPR.set(key, s);
     return s;
   }
-  function say(text, font, rgb, a, x, y, center, ls = 0) { // the name's middle at y; x its left end, or its middle
+  function say(text, font, rgb, a, x, y, center, ls = 0, lazy = false) { // the name's middle at y; x its left end, or its middle
     if (a < .01) return 0;
-    const s = sprite(text, font, rgb, ls);
+    const s = sprite(text, font, rgb, ls, lazy);
+    if (!s) return 0;
     ctx.globalAlpha = Math.min(1, a);
     ctx.drawImage(s.c, (center ? x - s.tw / 2 : x) - 4, y - s.h / 2, s.w, s.h);
     return s.tw;
@@ -658,7 +676,7 @@
       if (Math.abs(d) < .01 || RM || !frameDt) arr[i] = to; else { arr[i] += d * k8; labelsMoving = true; }
       return arr[i];
     };
-    labelsMoving = false;
+    labelsMoving = false; sprBudget = 6;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     // skills in use first, then the names round the selected neuron; a group name under them steps back
     const named = new Set(), tags = [], boxes = [], grpBoxes = [];
@@ -725,7 +743,7 @@
     for (let i = 0; i < N; i++) {
       if (!want[i] && !NA[i]) continue;
       const a = ease(NA, i, want[i] && PS[i] ? 1 : 0);
-      if (a > .01 && PS[i]) say(nm(i), NF, '110,117,128', .9 * PF[i] * PV[i] * a, PX[i] + 8, PY[i]);
+      if (a > .01 && PS[i]) say(nm(i), NF, '110,117,128', .9 * PF[i] * PV[i] * a, PX[i] + 8, PY[i], false, 0, true);
     }
     ctx.globalAlpha = 1;
   }
@@ -869,7 +887,12 @@
     box.append(code, b);
     return box;
   }
+  let shownKey = '';
   function renderSessions() {
+    const key = JSON.stringify([feed, jumping, sessions.map(s => [s.id, s.name, s.busy, s.cloud, s.status, ago(s.cloud ? s.last : s.since || s.last),
+      s.tool && s.tool.name, s.tool && s.tool.detail, (s.loaded || []).map(k => k.name), (s.skills || []).map(k => k.name)])]);
+    if (key === shownKey) return; // nothing new to show: leave the panel alone
+    shownKey = key;
     const ul = $('sxList'), note = $('sxNote'), n = sessions.length, working = sessions.filter(s => s.busy).length;
     ul.replaceChildren(); note.replaceChildren();
     $('feed').classList.toggle('on', feed === 'on');
@@ -1371,6 +1394,15 @@
     const i = v.sel ? byName.get(String(v.sel).toLowerCase()) : undefined;
     if (i !== undefined) select(i, true);
   }
+  function warmText() { // draw every name's text image while the page is idle, so flying in never waits on one
+    const jobs = [];
+    for (let k = 0; k < GN; k++) if (gSize[k]) jobs.push([glabel(k).toUpperCase(), `600 10.5px ${FONT}`, '74,82,94', 1.6], [plural(gSize[k]), `500 10px ${FONT}`, '120,127,138', 0]);
+    for (let i = 0; i < N; i++) jobs.push([nm(i), `500 10.5px ${FONT}`, '110,117,128', 0]);
+    let at = 0;
+    const idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
+    const step = dl => { while (at < jobs.length && dl.timeRemaining() > 2) { const j = jobs[at++]; sprite(j[0], j[1], j[2], j[3]); } if (at < jobs.length) idle(step); };
+    idle(step);
+  }
   function init() {
     try {
       if (!loadLayout()) { layout(); saveLayout(); }
@@ -1389,6 +1421,7 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden && feed !== 'on') { tries = 1; connect(); } });
       }
       requestAnimationFrame(t => { last = t; frame(t); });
+      warmText();
     } catch (err) {
       $('status').textContent = 'Could not build the network: ' + err.message;
       console.error(err);
