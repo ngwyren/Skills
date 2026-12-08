@@ -15,6 +15,7 @@
     --ink-2: #454d59;
     --ink-3: #69717d;
     --ink-4: #a6adb6; /* marks for what is not running; never used for text */
+    --run: var(--ink); /* what a working session is doing or using */
     --line: rgba(17, 20, 24, .12);
     --line-2: rgba(17, 20, 24, .07);
     --wash: rgba(17, 20, 24, .045);
@@ -51,7 +52,7 @@
     transition-timing-function: ease-out; }
   .chip:hover { border-color: rgba(17, 20, 24, .32); color: var(--ink); }
   .chip:active { transform: scale(.97); }
-  .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .chip.on { background: var(--run); border-color: var(--run); color: #fff; }
   .chip.on:hover { background: #2b313a; border-color: #2b313a; }
   .chip:disabled { cursor: default; border-style: dashed; color: var(--ink-3); transform: none; }
 
@@ -77,7 +78,7 @@
   .sx { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 8px; }
   .sx + .sx { border-top: 1px solid var(--line-2); }
   .sx .dot { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
-  .sx.busy .dot { background: var(--ink); border-color: var(--ink); }
+  .sx.busy .dot { background: var(--run); border-color: var(--run); }
   .sx .nm { font-size: 12.5px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sx.busy .nm { color: var(--ink); }
   .sx .st { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
@@ -147,8 +148,8 @@
   .x:hover { background: var(--wash-2); color: var(--ink); }
   .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
   .state i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-4); }
-  .state.on { color: var(--ink); font-weight: 600; }
-  .state.on i { background: var(--ink); border-color: var(--ink); }
+  .state.on { color: var(--run); font-weight: 600; }
+  .state.on i { background: var(--run); border-color: var(--run); }
   .desc { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; display: -webkit-box;
     -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
   .desc.open { display: block; max-height: 34vh; overflow: auto; }
@@ -248,7 +249,7 @@
   if (!D || !D.nodes || !D.nodes.length) { $('status').textContent = 'No skill data.'; return; }
 
   const TAU = Math.PI * 2, LAYOUT_V = 'net3d-1';
-  const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .11, ROT = .0055;
+  const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .035, ROT = .0055;
   const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -266,8 +267,10 @@
   const bySize = [...gSize.keys()].sort((a, b) => gSize[b] - gSize[a]);
   const glabel = k => groups[k].label || groups[k].name; // the page's English name; the Obsidian notes keep their own
   const plural = n => `${fmt(n)} ${n === 1 ? 'skill' : 'skills'}`;
-  const MONO = '17,20,24'; // the ink: a skill that a working session is using
+  const MONO = '17,20,24'; // the ink, for what the pointer lights up
+  const RUNC = MONO; // a skill that a working session is using, in ink
   const GREY = '150,157,167'; // everything that is not running
+  const SELC = '37,99,235'; // the one blue: the skill you picked, and nothing else
   const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
   const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
     encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
@@ -292,6 +295,7 @@
   const stage = { l: 0, r: 0, t: 0, b: 0 };
   const cam = { yaw: YAW0, pitch: PITCH0, d: 1, tx: 0, ty: 0, tz: 0 }; // orbits the target point (tx, ty, tz) at distance d
   let fly = null, zoomTo = null, drag = null, pinch = null, wy = 0, wp = 0, spinDir = 1, ptr = null;
+  let PULSE = 0; // 0 to 1 and back: how far out the ring of a running skill is this frame
   let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
   const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d', { alpha: false }), card = $('card'), tip = $('tip');
@@ -415,7 +419,7 @@
   // ---------- sizes ----------
   function resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (dpr !== DPR) SPR.clear(); // the text images are drawn for the screen's pixel size
+    if (dpr !== DPR) dropSprites(); // the text images are drawn for the screen's pixel size
     DPR = dpr; W = innerWidth; H = innerHeight;
     for (const c of [sky, cv]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
     const wide = W >= 900;
@@ -474,7 +478,6 @@
     drawLinks();
     drawThreads();
     drawSomas();
-    drawRings(now);
     drawImpulses(now);
     drawSignals(now);
     drawLabels();
@@ -543,12 +546,12 @@
       if (al < .02 || !PS[a] || !PS[b]) continue;
       threadCtl(a, b, TQ);
       if (!proj(TQ[0], TQ[1], TQ[2], P4)) continue;
-      ctx.strokeStyle = `rgba(${MONO},${(.85 * al).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(${RUNC},${(.85 * al).toFixed(3)})`;
       ctx.beginPath(); ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(P4[0], P4[1], PX[b], PY[b]); ctx.stroke();
     }
   }
   const DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
-  function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill
+  function drawSomas() { // crisp dots: grey where nothing runs, ink while a working session uses the skill, blue when picked
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     for (let f = core.length; f < SB; f++) core.push(new Path2D());
     const dimCore = new Path2D(), solo = [], hot = [];
@@ -562,7 +565,7 @@
       if (v < .02) continue;
       const on = isOn(i);
       SZ[i] = clamp((10 + Math.sqrt(deg[i]) * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1); // its reach, for picking
-      if (ACT[i] > .01 || SPK[i] > .02) { hot.push(i); continue; }
+      if (i === sel || ACT[i] > .01 || SPK[i] > .02) { hot.push(i); continue; }
       if (v < .98) { solo.push(i); continue; } // passing by the camera: it fades out on its own
       const r = coreR(i, sc), p = on ? core[Math.min(SB - 1, (PF[i] * SB) | 0)] : dimCore;
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
@@ -575,30 +578,18 @@
       ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${GREY})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], coreR(i, PS[i]), 0, TAU); ctx.fill();
     }
-    hot.sort((p, q) => PS[p] - PS[q]); // the far ones first
-    for (const i of hot) { // in use: ink, a size up, with a fine ring round it; an impulse arriving darkens it for a moment
-      const a = ACT[i], s = Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
-      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${mix(GREY, MONO, s)})`;
+    hot.sort((p, q) => (p === sel) - (q === sel) || PS[p] - PS[q]); // the far ones first, the one picked on top
+    for (const i of hot) { // in use: ink, a size up, with a fine ring round it that grows and shrinks while it runs;
+      // an impulse arriving darkens it for a moment. The one picked is the same, in blue, and keeps its ring when idle.
+      const me = i === sel, a = ACT[i], s = me ? 1 : Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? SELC : mix(GREY, RUNC, s)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
-      if (a < .02) continue;
-      ctx.strokeStyle = `rgba(${MONO},${(.9 * a).toFixed(3)})`; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3.5, 0, TAU); ctx.stroke();
+      if (!me && a < .02) continue;
+      const al = me ? .95 - .35 * PULSE * a : (.9 - .35 * PULSE) * a;
+      ctx.strokeStyle = `rgba(${me ? SELC : RUNC},${al.toFixed(3)})`; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3 + 4.5 * PULSE * a, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }
-  function drawRings(now) {
-    const rad = i => clamp((5 + Math.sqrt(deg[i]) * 1.3) * PS[i], 5, 28);
-    const ring = (i, r, rgba, w) => {
-      if (i < 0 || !PS[i] || PV[i] < .3) return;
-      ctx.strokeStyle = rgba; ctx.lineWidth = w;
-      ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.stroke();
-    };
-    if (sel >= 0) ring(sel, rad(sel) + 4, ACT[sel] > .5 ? `rgba(${MONO},.95)` : 'rgba(74,82,94,.9)', 1.4);
-    for (const rp of ripples) { // a skill taken up, or a tool call made in it: one fine ring spreads out and goes
-      const u = (now - rp.t0) / rp.dur;
-      if (u < 0 || u >= 1) continue;
-      ring(rp.i, rad(rp.i) + 2 + rp.grow * (1 - (1 - u) * (1 - u)), `rgba(${MONO},${(rp.a * (1 - u)).toFixed(3)})`, 1.3);
-    }
   }
   const IP = new Float64Array(3);
   function drawImpulses(now) { // a dot running along a link, with a short ink stroke of the link behind it
@@ -617,13 +608,13 @@
         if (q) ctx.lineTo(P4[0], P4[1]); else ctx.moveTo(P4[0], P4[1]);
       }
       if (!ok) continue;
-      ctx.strokeStyle = `rgba(${MONO},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${MONO})`;
+      ctx.strokeStyle = `rgba(${RUNC},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${RUNC})`;
       ctx.beginPath(); ctx.arc(P4[0], P4[1], 2.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   function drawSignals(now) { // a session moving on to its next skill: a dot runs the arc from the one before
-    ctx.fillStyle = `rgb(${MONO})`; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = `rgb(${RUNC})`; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     for (const s of signals) {
       const u = (now - s.t0) / s.dur;
       if (u < 0 || u >= 1) continue;
@@ -635,14 +626,17 @@
   const LW = new Float32Array(N); // label widths at 10.5px, measured once
   // Canvas text snaps to whole pixels up and down, so a name on a slowly turning network would hop a pixel at a time.
   // Each name is drawn once, a few times larger, into a small image; moved as an image it glides by parts of a pixel.
+  // The image is then kept as a bitmap: drawn from a canvas, thirty names a frame took most of the frame
+  // (196 frames a second on a 240 Hz screen, against 230 from bitmaps).
   const SPR = new Map(), HAS_LS = 'letterSpacing' in ctx;
   let sprBudget = Infinity; // how many new text images this frame may still make
+  function dropSprites() { for (const s of SPR.values()) if (s.b) s.b.close(); SPR.clear(); }
   function sprite(text, font, rgb, ls, lazy) {
     const key = font + '|' + rgb + '|' + ls + '|' + text;
     let s = SPR.get(key);
     if (s) return s;
     if (lazy) { if (sprBudget <= 0) return null; sprBudget--; } // the rest wait a frame and fade in then
-    if (SPR.size > 3000) SPR.clear();
+    if (SPR.size > 3000) dropSprites();
     const S = Math.max(3, Math.ceil(DPR * 2)), px = parseFloat(/([\d.]+)px/.exec(font)[1]);
     ctx.font = font; if (HAS_LS) ctx.letterSpacing = ls + 'px';
     const tw = ctx.measureText(text).width - (HAS_LS ? ls : 0); // the spacing after the last letter is not part of it
@@ -653,7 +647,10 @@
     g.scale(S, S); g.font = font; if (HAS_LS) g.letterSpacing = ls + 'px';
     g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; // a white edge keeps names clear of the lines
     g.fillStyle = `rgb(${rgb})`; g.strokeText(text, 4, h / 2); g.fillText(text, 4, h / 2);
-    s = { c, w, h, tw }; SPR.set(key, s);
+    s = { c, b: null, w, h, tw }; SPR.set(key, s);
+    if (window.createImageBitmap) createImageBitmap(c).then(b => { // until it is ready the canvas is drawn
+      if (SPR.get(key) === s) { s.b = b; s.c = null; } else b.close();
+    }, () => {});
     return s;
   }
   function say(text, font, rgb, a, x, y, center, ls = 0, lazy = false) { // the name's middle at y; x its left end, or its middle
@@ -661,7 +658,7 @@
     const s = sprite(text, font, rgb, ls, lazy);
     if (!s) return 0;
     ctx.globalAlpha = Math.min(1, a);
-    ctx.drawImage(s.c, (center ? x - s.tw / 2 : x) - 4, y - s.h / 2, s.w, s.h);
+    ctx.drawImage(s.b || s.c, (center ? x - s.tw / 2 : x) - 4, y - s.h / 2, s.w, s.h);
     return s.tw;
   }
   const textW = (text, font, ls = 0) => sprite(text, font, MONO, ls).tw;
@@ -720,7 +717,7 @@
       say(t2, G2, '120,127,138', .92 * a, lx, ly + 7, true);
     }
     for (const t of tags) {
-      say(nm(t.i), t.font, t.run ? MONO : '96,103,114', t.run ? 1 : .92, t.x, t.y);
+      say(nm(t.i), t.font, t.run ? RUNC : '96,103,114', t.run ? 1 : .92, t.x, t.y);
       if (t.who) say(t.who, WHO, '96,103,114', .95, t.x + t.nw + 8, t.y);
     }
     const NF = `500 10.5px ${FONT}`, want = WANT;
@@ -770,7 +767,7 @@
   const RUN = new Uint8Array(N); // 1 while a working session is using the skill
   const runBy = new Map(); // a running skill -> the names of the sessions using it
   const threads = new Map(); // 'a>b' -> {a, b, live}: a session's skills in the order it took them up
-  const ripples = [], signals = [];
+  const signals = [];
   // Like neurons: each step a working session takes (a tool call) fires the skills it has taken up, and impulses run
   // out along their links to the skills closest to them, which darken for a moment as one arrives. No step, no impulse.
   const SPK = new Float32Array(N); // a moment's charge where an impulse arrived, fading by itself
@@ -787,7 +784,6 @@
     const t = performance.now();
     let budget = 8;
     own.slice(0, 6).forEach((i, n) => {
-      ripple(i, false, n * 90);
       for (const [j, k] of strong[i].slice(0, n ? 1 : 4)) {
         if (budget-- <= 0) return;
         impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400) });
@@ -804,14 +800,15 @@
     return i === undefined ? -1 : i;
   };
   function stepLive(dt, now) {
-    let busy = false;
+    let busy = false, running = false;
     const k = 1 - Math.exp(-dt * 6);
     for (let i = 0; i < N; i++) {
       const d = RUN[i] - ACT[i];
       if (d) { busy = true; ACT[i] = RM || Math.abs(d) < .01 ? RUN[i] : ACT[i] + d * k; }
+      if (ACT[i] > .02) running = true;
     }
+    if (running && live && !RM) busy = true; // a running skill's ring keeps breathing, even with the turn stopped
     for (const [key, th] of threads) if (!th.live && Math.min(ACT[th.a], ACT[th.b]) < .02) threads.delete(key);
-    for (let q = ripples.length - 1; q >= 0; q--) if (now - ripples[q].t0 >= ripples[q].dur) ripples.splice(q, 1);
     for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
     for (let q = impulses.length - 1; q >= 0; q--) {
       const m = impulses[q];
@@ -819,14 +816,7 @@
     }
     const fade = Math.exp(-dt / .7);
     for (let i = 0; i < N; i++) if (SPK[i]) { busy = true; SPK[i] = SPK[i] < .01 ? 0 : SPK[i] * fade; }
-    return busy || ripples.length > 0 || signals.length > 0 || impulses.length > 0;
-  }
-  function ripple(i, big, delay = 0) {
-    if (i < 0 || RM) return;
-    const t0 = performance.now() + delay;
-    if (big) ripples.push({ i, t0, dur: 1300, grow: 34, a: .9 }, { i, t0: t0 + 260, dur: 1300, grow: 34, a: .45 });
-    else ripples.push({ i, t0, dur: 750, grow: 13, a: .5 });
-    dirty = true;
+    return busy || signals.length > 0 || impulses.length > 0;
   }
   function applyState(st) {
     if (st.built && D.built && st.built !== D.built) reloadSoon(st.built); // the page was rebuilt: go over to the new one
@@ -850,10 +840,8 @@
       const i = skillIndex(a.skill);
       if (i < 0) return;
       const before = a.again ? [] : own.filter(j => j !== i);
-      if (before.length && !RM) { // moving on from the skill before: a signal runs across, then the new one takes it up
-        signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100 });
-        ripple(i, true, 1000);
-      } else ripple(i, !a.again);
+      // moving on from the skill before: a signal runs across to the new one
+      if (before.length && !RM) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100 });
     } else if (a.type === 'tool' && s && s.busy && !a.skill) fire(own); // a step of work: its skills fire
     dirty = true;
   }
@@ -908,7 +896,11 @@
       li.append(dot, el('span', 'nm', s.name), st);
       if (s.busy) { // what it is doing this moment
         const d = el('span', 'doing');
-        if (s.cloud) d.append(el('span', 'what', 'Runs in the cloud: its steps are not on this machine'));
+        if (s.cloud) { // short in the row; the reason on hover
+          const w = el('span', 'what', 'Runs in the cloud');
+          d.title = 'Its steps are not on this machine, so the tools and skills it uses do not show here';
+          d.append(w);
+        }
         else if (s.tool) {
           d.append(el('span', 'tool', s.tool.name));
           if (s.tool.detail) d.append(el('span', 'what', s.tool.detail));
@@ -1092,6 +1084,7 @@
   function frame(now) {
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
     const moving = stepCam(dt), busy = stepLive(dt, now);
+    PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
     if (moving || busy || dirty) { draw(now); dirty = labelsMoving; } // names still fading in or out want more frames
     requestAnimationFrame(frame);
   }
