@@ -226,7 +226,17 @@ def parse(path):
             if not isinstance(meta.get(key), str) or not meta.get(key):
                 mm = re.search(rf'^{key}:[ \t]*(.*(?:\n[ \t]+.*)*)', fm, re.M)
                 if mm:
-                    meta[key] = re.sub(r'^[>|][-+]?\s*', '', mm.group(1).strip())
+                    v = re.sub(r'^[>|][-+]?\s*', '', mm.group(1).strip())
+                    # a quoted value: undo its escapes as PyYAML would, so the text (and its key in skills_vi.json)
+                    # is the same on a machine without PyYAML
+                    if len(v) > 1 and v[0] == v[-1] == '"':
+                        try:
+                            v = json.loads(v, strict=False)
+                        except ValueError:
+                            pass
+                    elif len(v) > 1 and v[0] == v[-1] == "'":
+                        v = v[1:-1].replace("''", "'")
+                    meta[key] = v
     desc = re.sub(r'\s+', ' ', str(meta.get('description') or '')).strip().strip('"\'').strip()
     return str(meta.get('name') or '').strip(), desc, body
 
