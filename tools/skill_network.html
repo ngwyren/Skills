@@ -167,7 +167,7 @@
   .card .sweep { position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; z-index: -1; pointer-events: none; opacity: 0;
     background: linear-gradient(90deg, rgba(var(--tone), 0), rgba(var(--tone), .28) 40%, rgba(255, 255, 255, .7) 52%, rgba(var(--tone), .22) 64%, rgba(var(--tone), 0));
     filter: blur(10px); }
-  .card.enter .sweep { animation: sweep .75s cubic-bezier(.23, 1, .32, 1) .04s; }
+  .card.enter .sweep { animation: sweep .95s cubic-bezier(.5, .05, .25, 1) .08s; }
   .card.from-right.enter .sweep { animation-name: sweep-back; }
   @keyframes sweep { 0% { opacity: 1; transform: translateX(-110%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(210%); } }
   @keyframes sweep-back { 0% { opacity: 1; transform: translateX(210%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(-110%); } }
@@ -176,7 +176,11 @@
     stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke .4s; }
   .lead.draw path { animation: lead-draw .3s cubic-bezier(.23, 1, .32, 1) both; }
   @keyframes lead-draw { from { stroke-dashoffset: 1; } }
-  @media (prefers-reduced-motion: reduce) { .card.enter, .card.enter .sweep, .lead.draw path { animation: none; } }
+  .card.glass.enter { animation: none; } /* the glass card opens with the wave below instead */
+  .sparks { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+  .lead.back path { animation: lead-back .16s cubic-bezier(.23, 1, .32, 1) both; }
+  @keyframes lead-back { to { stroke-dashoffset: 1; } }
+  @media (prefers-reduced-motion: reduce) { .card.enter, .card.enter .sweep, .lead.draw path, .lead.back path { animation: none; } }
   .card-head { display: flex; align-items: flex-start; gap: 10px; }
   .card-head > div { flex: 1; min-width: 0; }
   .card h3 { font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
@@ -259,6 +263,7 @@
 </div>
 
 
+<canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
 <svg class="lead" id="lead" hidden aria-hidden="true"><path id="leadPath" pathLength="1"/></svg>
 <div class="ui panel glass card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
   <canvas class="rimgl" id="rimgl" aria-hidden="true"></canvas><span class="sweep" aria-hidden="true"></span>
@@ -879,6 +884,87 @@ void main() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !card.hidden) st.draw(); });
     return st;
   })();
+  // How the card comes and goes, after the reveal on gob.uixninja.com: it draws in a little first, then a wave runs across
+  // it from the dot's side. The card shows behind the wave's soft front, swells as the front passes and settles back with
+  // a small bounce, and sparks of its colour fly off the edges at the front. Closing runs the wave back towards the dot.
+  const wave = (() => {
+    const sc = $('sparks'), sx = sc.getContext('2d'), parts = [];
+    let anims = [], raf = 0, closing = false, token = 0;
+    const MASK = 'linear-gradient(90deg, #000 0 42%, rgba(0,0,0,.55) 48%, transparent 58%)';
+    const stop = () => { for (const a of anims) a.cancel(); anims = []; };
+    function spawn(dir, dur) { // sparks leave the top and bottom edges where the front is, and the far edge at the end
+      const r = card.getBoundingClientRect(), [cr, cg, cb] = rim.tone.map(v => Math.round(v * 255)), t0 = performance.now();
+      for (let n = 0; n < 16; n++) {
+        const f = n / 15, edge = n < 12 ? (n % 2 ? 1 : -1) : 0, at = t0 + (n < 12 ? f * dur * .8 : dur * .72);
+        const fx = dir > 0 ? r.left + (n < 12 ? f : 1) * r.width : r.right - (n < 12 ? f : 1) * r.width;
+        const fy = edge ? (edge < 0 ? r.top + 6 : r.bottom - 6) : r.top + r.height * (.2 + .6 * Math.random());
+        const ang = edge ? (edge < 0 ? -Math.PI / 2 : Math.PI / 2) + (Math.random() - .5) * 1.4 + dir * .35 : (dir > 0 ? 0 : Math.PI) + (Math.random() - .5) * 1.2;
+        const reach = 20 + Math.random() * 60;
+        parts.push({ x: fx, y: fy, vx: Math.cos(ang) * reach, vy: Math.sin(ang) * reach, at, life: 600 + Math.random() * 400,
+          size: 1.2 + Math.random() * 1.6, c: `${cr},${cg},${cb}` });
+      }
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+    function tick(now) {
+      raf = 0;
+      const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+      if (sc.width !== Math.round(w * dpr) || sc.height !== Math.round(h * dpr)) { sc.width = Math.round(w * dpr); sc.height = Math.round(h * dpr); }
+      sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, w, h);
+      for (let q = parts.length - 1; q >= 0; q--) {
+        const p = parts[q], u = (now - p.at) / p.life;
+        if (u >= 1) { parts.splice(q, 1); continue; }
+        if (u < 0) continue;
+        const e = 1 - Math.pow(1 - u, 3), a = (1 - u) * (u < .12 ? u / .12 : 1);
+        sx.globalAlpha = a; sx.fillStyle = `rgb(${p.c})`;
+        sx.beginPath(); sx.arc(p.x + p.vx * e, p.y + p.vy * e, p.size * (1 - .5 * u), 0, TAU); sx.fill();
+      }
+      sx.globalAlpha = 1;
+      if (parts.length) raf = requestAnimationFrame(tick);
+    }
+    function open(kind) {
+      stop(); closing = false; token++;
+      if (RM) return;
+      const dir = card.classList.contains('from-right') ? -1 : 1, origin = dir > 0 ? 'left center' : 'right center';
+      const dur = kind === 'open' ? 900 : 620, from = dir > 0 ? '100% 0' : '0% 0', to = dir > 0 ? '0% 0' : '100% 0';
+      card.style.transformOrigin = origin;
+      const mask = { maskImage: MASK, webkitMaskImage: MASK, maskSize: '300% 100%', webkitMaskSize: '300% 100%' };
+      const mk = dir > 0 ? MASK : MASK.replace('90deg', '270deg');
+      mask.maskImage = mask.webkitMaskImage = mk;
+      anims.push(card.animate([
+        { ...mask, maskPosition: from, webkitMaskPosition: from },
+        { ...mask, maskPosition: from, webkitMaskPosition: from, offset: kind === 'open' ? .12 : 0 },
+        { ...mask, maskPosition: to, webkitMaskPosition: to }
+      ], { duration: dur, easing: 'cubic-bezier(.5, .05, .25, 1)' })); // the front gathers speed, then eases in
+      anims.push(card.animate(kind === 'open' ? [ // draws in, swells as the front passes, settles with a small bounce
+        { scale: '.97 .95', opacity: .5 }, { scale: '.955 .93', opacity: 1, offset: .14 },
+        { scale: '1.03 1.022', offset: .52 }, { scale: '.992 .996', offset: .76 }, { scale: '1.003 1.001', offset: .9 }, { scale: '1 1' }
+      ] : [
+        { scale: '1 1' }, { scale: '1.015 1.01', offset: .45 }, { scale: '.997 .998', offset: .75 }, { scale: '1 1' }
+      ], { duration: dur + 160, easing: 'ease-in-out' }));
+      const band = card.querySelector('.sweep');
+      band.style.animation = 'none'; void band.offsetWidth; band.style.animation = '';
+      card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
+      spawn(dir, dur);
+    }
+    function close() {
+      if (card.hidden || closing) return;
+      if (RM) { card.hidden = true; lead.setAttribute('hidden', ''); return; }
+      stop(); closing = true;
+      const me = ++token, dir = card.classList.contains('from-right') ? -1 : 1;
+      const mk = dir > 0 ? MASK : MASK.replace('90deg', '270deg'), from = dir > 0 ? '0% 0' : '100% 0', to = dir > 0 ? '100% 0' : '0% 0';
+      lead.classList.remove('draw'); lead.classList.add('back');
+      const a = card.animate([
+        { maskImage: mk, webkitMaskImage: mk, maskSize: '300% 100%', webkitMaskSize: '300% 100%', maskPosition: from, webkitMaskPosition: from, scale: '1 1' },
+        { maskImage: mk, webkitMaskImage: mk, maskSize: '300% 100%', webkitMaskSize: '300% 100%', maskPosition: to, webkitMaskPosition: to, scale: '.96 .95' }
+      ], { duration: 300, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' });
+      anims.push(a);
+      a.onfinish = () => {
+        if (me !== token) return;
+        closing = false; card.hidden = true; lead.setAttribute('hidden', ''); lead.classList.remove('back'); stop();
+      };
+    }
+    return { open, close, get closing() { return closing; } };
+  })();
   function placeTip() {
     if (hov < 0 || tip.hidden) return;
     if (drag || !PS[hov]) { hideTip(); return; }
@@ -1441,7 +1527,7 @@ void main() {
     sel = i; nbr = new Set(i >= 0 ? adj[i].map(a => a[0]) : []); dirty = true;
     hideTip();
     if (i < 0) {
-      card.hidden = true; lead.setAttribute('hidden', '');
+      wave.close();
       if (inside) (returnTo && returnTo.isConnected ? returnTo : cv).focus({ preventScroll: true });
       returnTo = null;
       return;
@@ -1452,10 +1538,12 @@ void main() {
     renderDesc(i); renderRel(i); renderRun(i);
     $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
     setTone(i);
+    const opening = card.hidden || wave.closing;
     if (card.hidden) { card.hidden = false; card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); rim.draw(true); }
     else rim.draw();
-    lead.classList.remove('draw'); void lead.getBoundingClientRect(); lead.classList.add('draw'); // the leader draws out again
+    lead.classList.remove('draw', 'back'); void lead.getBoundingClientRect(); lead.classList.add('draw'); // the leader draws out again
     fitDesc(); measureCard(); placeCard();
+    wave.open(opening ? 'open' : 'morph');
     if (from) returnTo = from;
     if (from || inside) card.focus({ preventScroll: true });
     if (go) flyToNeuron(i);
