@@ -122,10 +122,11 @@
   .field:focus-within::after { background: linear-gradient(135deg, rgba(17, 20, 24, .28), rgba(17, 20, 24, .12)); } /* its rim darkens */
   .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
   .field input::placeholder { color: var(--ink-2); }
-  .results { list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto; border-radius: 14px;
-    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--lift); }
+  .results { position: relative; list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto;
+    border-radius: 18px; border: 1px solid transparent; --glass-blur: 10px; } /* glass, a little more frosted for reading */
+  .results.glass { background: linear-gradient(180deg, rgba(255, 255, 255, .52), rgba(255, 255, 255, .36)); }
   .results li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
-  .results li[aria-selected="true"] { background: var(--wash-2); }
+  .results li[aria-selected="true"] { background: rgba(17, 20, 24, .07); }
   .results .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
   .results li.on .n::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
     background: var(--run); }
@@ -135,13 +136,13 @@
 
   /* one group shown on its own */
   .focus { left: 50%; top: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 36px;
-    padding: 0 4px 0 14px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12.5px; white-space: nowrap; }
+    padding: 0 4px 0 14px; border-radius: 999px; border: 1px solid transparent; color: var(--ink); font-size: 12.5px; white-space: nowrap; }
   .focus b { font-weight: 600; }
-  .focus span { color: rgba(255, 255, 255, .68); }
+  .focus span { color: var(--ink-3); }
   .focus button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
-    background: none; color: #fff; }
-  .focus button:hover { background: rgba(255, 255, 255, .16); }
-  .focus button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+    background: none; color: var(--ink-2); }
+  .focus button:hover { background: rgba(17, 20, 24, .08); color: var(--ink); }
+  .focus button:focus-visible { outline-offset: -3px; }
 
 
   /* an opened skill */
@@ -150,7 +151,32 @@
     transition: opacity .15s; }
   .card.enter { animation: card-in .22s var(--out); }
   @keyframes card-in { from { opacity: 0; translate: 0 6px; } }
-  @media (prefers-reduced-motion: reduce) { .card.enter { animation: none; } }
+  /* the opened skill's card is glass lit from within by its colour: the colour of the session using it, or ink when
+     none is. The light gathers at the lower edge and along the side towards the dot, a hairline rim takes the colour, and
+     as the card opens a band of that light sweeps across it from the dot's side */
+  .card.glass { --tone: 17, 20, 24; --glass-blur: 8px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .30)); transition: opacity .15s, box-shadow .4s; }
+  .card.glass { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(17, 20, 24, .08),
+    0 16px 34px -18px rgba(var(--tone), .45), 0 8px 28px -10px rgba(17, 20, 24, .14); }
+  .card .rimgl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+  /* where WebGL is missing, a still glow stands in for the moving light */
+  .card.nogl .rimgl { display: none; }
+  .card.nogl::after { background: linear-gradient(200deg, rgba(var(--tone), 0) 30%, rgba(var(--tone), .6) 75%, rgba(var(--tone), .95)); }
+  .card.nogl { box-shadow: inset 0 -12px 22px -14px rgba(var(--tone), .75), inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 0 0 .5px rgba(17, 20, 24, .08), 0 8px 28px -10px rgba(17, 20, 24, .14); }
+  .card .sweep { position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; z-index: -1; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, rgba(var(--tone), 0), rgba(var(--tone), .28) 40%, rgba(255, 255, 255, .7) 52%, rgba(var(--tone), .22) 64%, rgba(var(--tone), 0));
+    filter: blur(10px); }
+  .card.enter .sweep { animation: sweep .75s cubic-bezier(.23, 1, .32, 1) .04s; }
+  .card.from-right.enter .sweep { animation-name: sweep-back; }
+  @keyframes sweep { 0% { opacity: 1; transform: translateX(-110%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(210%); } }
+  @keyframes sweep-back { 0% { opacity: 1; transform: translateX(210%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(-110%); } }
+  .lead { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+  .lead path { fill: none; stroke: rgb(var(--tone, 17, 20, 24)); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke .4s; }
+  .lead.draw path { animation: lead-draw .3s cubic-bezier(.23, 1, .32, 1) both; }
+  @keyframes lead-draw { from { stroke-dashoffset: 1; } }
+  @media (prefers-reduced-motion: reduce) { .card.enter, .card.enter .sweep, .lead.draw path { animation: none; } }
   .card-head { display: flex; align-items: flex-start; gap: 10px; }
   .card-head > div { flex: 1; min-width: 0; }
   .card h3 { font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
@@ -184,9 +210,9 @@
   .btn.primary:hover { background: #2b313a; border-color: #2b313a; }
   .btn.trail { padding-right: 12px; }
 
-  .tip { left: 0; top: 0; padding: 5px 9px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; white-space: nowrap;
-    pointer-events: none; }
-  .tip small { margin-left: 7px; color: rgba(255, 255, 255, .66); font-size: 11px; }
+  .tip { left: 0; top: 0; padding: 5px 10px; border-radius: 10px; border: 1px solid transparent; color: var(--ink); font-size: 12px;
+    white-space: nowrap; pointer-events: none; }
+  .tip small { margin-left: 7px; color: var(--ink-3); font-size: 11px; }
   .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-3); font-size: 12.5px; }
 
   @media (max-width: 760px) {
@@ -224,16 +250,18 @@
     <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list"
       autocomplete="off" spellcheck="false" placeholder="Search skills or groups" aria-label="Search skills or groups">
   </label>
-  <ul class="results" id="results" role="listbox" aria-label="Matches" hidden></ul>
+  <ul class="results glass" id="results" role="listbox" aria-label="Matches" hidden></ul>
 </div>
 
-<div class="ui focus" id="focusChip" hidden>
+<div class="ui glass focus" id="focusChip" hidden>
   <b id="fcName"></b><span class="num" id="fcCount"></span>
   <button type="button" id="fcClear" aria-label="Show every group" title="Show every group (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
 </div>
 
 
-<div class="ui panel card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
+<svg class="lead" id="lead" hidden aria-hidden="true"><path id="leadPath" pathLength="1"/></svg>
+<div class="ui panel glass card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
+  <canvas class="rimgl" id="rimgl" aria-hidden="true"></canvas><span class="sweep" aria-hidden="true"></span>
   <div class="card-head">
     <div><h3 id="cName"></h3><p class="sub" id="cSub"></p></div>
     <button class="x" id="cClose" type="button" aria-label="Close" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
@@ -247,7 +275,7 @@
     <a class="btn trail" id="cFile" target="_blank" rel="noopener">SKILL.md<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2h5v5M8 2 2 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </div>
-<div class="ui tip" id="tip" hidden><b id="tipName"></b><small id="tipGroup"></small></div>
+<div class="ui glass tip" id="tip" hidden><b id="tipName"></b><small id="tipGroup"></small></div>
 <div class="ui status" id="status">Building the network…</div>
 <noscript><p class="ui status">This page needs JavaScript.</p></noscript>
 
@@ -260,7 +288,7 @@
   if (!D || !D.nodes || !D.nodes.length) { $('status').textContent = 'No skill data.'; return; }
 
   const TAU = Math.PI * 2, LAYOUT_V = 'net3d-1';
-  const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .035, ROT = .0055;
+  const FOV = .9, NEAR = 6, YAW0 = -.55, PITCH0 = .3, PMAX = 1.35, SPIN = .015, ROT = .0055; // SPIN: the slow turn, about 7 minutes a round
   const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -281,7 +309,6 @@
   const MONO = '17,20,24'; // the ink, for what the pointer lights up
   const RUNC = MONO; // what runs, where no session's colour is known
   const GREY = '150,157,167'; // everything that is not running
-  const SELC = '242,113,28'; // the one orange: the skill you picked, and nothing else
   const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
   const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
     encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
@@ -310,7 +337,7 @@
   let PULSE = 0; // 0 to 1 and back: how far out the ring of a running skill is this frame
   let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
-  const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d', { alpha: false }), card = $('card'), tip = $('tip');
+  const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d', { alpha: false }), card = $('card'), tip = $('tip'), lead = $('lead');
 
   // ---------- layout: a force layout in 3D; every group is pulled into its own cluster ----------
   const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
@@ -563,7 +590,7 @@
     }
   }
   const DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
-  function drawSomas() { // crisp dots: grey where nothing runs, its session's colour while one uses the skill, orange when picked
+  function drawSomas() { // crisp dots: grey where nothing runs, its session's colour while one uses the skill, ink when picked and no session uses it
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     for (let f = core.length; f < SB; f++) core.push(new Path2D());
     const dimCore = new Path2D(), solo = [], hot = [];
@@ -592,13 +619,13 @@
     }
     hot.sort((p, q) => (p === sel) - (q === sel) || PS[p] - PS[q]); // the far ones first, the one picked on top
     for (const i of hot) { // in use: its session's colour, a size up, with a fine ring round it that grows and shrinks while it runs;
-      // an impulse arriving tints it for a moment. The one picked is the same, in orange, and keeps its ring when idle.
+      // an impulse arriving tints it for a moment. The one picked is the same (in ink if nothing uses it) and keeps its ring.
       const me = i === sel, a = ACT[i], s = me ? 1 : Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
-      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? SELC : mix(GREY, TINT[i], s)})`;
+      ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? toneOf(i) : mix(GREY, TINT[i], s)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
       if (!me && a < .02) continue;
       const al = me ? .95 - .35 * PULSE * a : (.9 - .35 * PULSE) * a;
-      ctx.strokeStyle = `rgba(${me ? SELC : TINT[i]},${al.toFixed(3)})`; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgba(${me ? toneOf(i) : TINT[i]},${al.toFixed(3)})`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r + 3 + 4.5 * PULSE * a, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -761,12 +788,97 @@
     if (sel < 0 || card.hidden) return;
     const x0 = PX[sel], y0 = PY[sel], vis = PS[sel] > 0 && x0 > -10 && x0 < W + 10 && y0 > -10 && y0 < H + 10;
     card.style.opacity = vis ? '1' : '0'; card.style.pointerEvents = vis ? '' : 'none';
-    let x = x0 + 26, y = y0 - cardH - 22;
-    if (x + cardW > W - 16) x = x0 - cardW - 26;
-    if (y < 72) y = y0 + 26;
+    // beside the dot, its top a little above it, with room for the leader between them
+    let x = x0 + 48, y = y0 - 80;
+    if (x + cardW > W - 16) x = x0 - cardW - 48;
     x = clamp(x, 16, Math.max(16, W - cardW - 16)); y = clamp(y, 72, Math.max(72, H - cardH - 16));
     card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`; // whole pixels would step behind the dot
+    // a leader runs from the dot to the card: out at an angle, then level into the card's near side
+    const right = x + cardW / 2 >= x0, ex = right ? x + 1 : x + cardW - 1;
+    const ey = clamp(y0 - 24, y + 28, y + cardH - 28), kx = ex + (right ? -24 : 24);
+    const showLead = vis && !(x0 > x - 2 && x0 < x + cardW + 2);
+    lead.toggleAttribute('hidden', !showLead); // an <svg> has no hidden property, only the attribute
+    if (showLead) $('leadPath').setAttribute('d', `M${x0.toFixed(1)} ${y0.toFixed(1)}L${kx.toFixed(1)} ${ey.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`);
+    if (right !== cardRight) { // light comes in from the dot's side
+      cardRight = right;
+      card.classList.toggle('from-right', !right);
+      card.style.setProperty('--side', right ? '0%' : '100%'); card.style.setProperty('--sx', right ? '-1' : '1');
+    }
   }
+  let cardRight = null;
+  const toneOf = i => (RUN[i] ? TINT[i] : MONO); // a skill in use shows its session's colour; one no session uses, ink
+  function setTone(i) {
+    const t = toneOf(i).split(',').join(', ');
+    card.style.setProperty('--tone', t); lead.style.setProperty('--tone', t);
+    rim.tone = toneOf(i).split(',').map(v => v / 255); rim.gain = RUN[i] ? 1 : .55; // ink light, kept softer
+  }
+  // The light inside the card's rim, drawn on the GPU: a few pockets of light travel round the edge at their own speeds,
+  // with dim gaps between them; where one passes the rim swells from a hairline into a soft tongue of light reaching a
+  // little way in, and when the card opens a wave of it runs all the way round. Everything is in the card's colour.
+  const rim = (() => {
+    const c = $('rimgl'), gl = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+    const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, t0: performance.now(), open: 0, raf: 0, draw: () => {} };
+    if (!gl) { card.classList.add('nogl'); return st; }
+    const VS = `#version 300 es
+in vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+    const FS = `#version 300 es
+precision highp float;
+uniform vec2 uSize, uPx; uniform float uR, uT, uOpen, uGain; uniform vec3 uTone;
+out vec4 o;
+float rr(vec2 p, vec2 h, float r) { r = min(r, min(h.x, h.y)); vec2 q = abs(p) - (h - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float near(float a, float b) { return atan(sin(a - b), cos(a - b)); } // the shortest way round from b to a
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uPx.y - gl_FragCoord.y) * (uSize / uPx), h = uSize * 0.5, c = p - h;
+  float sd = rr(c, h, uR), inset = max(-sd, 0.0), inside = 1.0 - smoothstep(-0.75, 0.75, sd);
+  if (inside < 0.001 || inset > 26.0) { o = vec4(0.0); return; }
+  float t = uT, a = atan(c.y / h.y, c.x / h.x); // the way round the rim
+  float w = a + 0.32 * sin(2.0 * a - 0.41 * t + 0.7) + 0.2 * sin(3.0 * a + 0.63 * t + 2.1) + 0.12 * sin(5.0 * a - 0.9 * t + 4.3);
+  float d1 = near(w, 0.44 * t) / 0.62, d2 = near(w, -0.29 * t + 2.4) / 0.85, d3 = near(w, 0.19 * t + 4.45) / 0.48;
+  float beam = exp(-d1 * d1) + 0.74 * exp(-d2 * d2) + 0.56 * exp(-d3 * d3);
+  float dw = near(w, 6.2832 * uOpen - 1.5708) / 0.9; // the opening wave runs once round
+  beam = max(beam, (1.0 - uOpen) * 1.3 * exp(-dw * dw) * step(0.001, uOpen));
+  float swell = smoothstep(0.16, 0.92, 0.5 + 0.23 * sin(3.0 * w - 0.78 * t + 0.5) + 0.18 * sin(5.0 * a + 1.12 * t + 1.9) + 0.09 * sin(8.0 * a - 1.48 * t + 3.4));
+  float glint = pow(0.5 + 0.5 * sin(6.0 * w - 1.65 * t + 0.9), 2.6);
+  float sg = mix(0.55, 1.15, swell), edge = exp(-(inset / sg) * (inset / sg));
+  float iw = mix(1.0, 5.8, pow(swell, 1.25)), inner = exp(-inset / iw) * (1.0 - smoothstep(1.5, 24.0, inset));
+  float ww = mix(2.4, 8.0, swell), wash = exp(-inset / ww) * (1.0 - smoothstep(3.0, 26.0, inset)) * mix(0.2, 1.1, swell);
+  float b = clamp(beam * mix(0.35, 1.25, swell) * mix(0.85, 1.25, glint), 0.0, 1.35);
+  float al = clamp(edge * (0.16 + 1.05 * b) + inner * 0.42 * b + wash * 0.16 * b, 0.0, 1.0) * inside * uGain;
+  float hot = smoothstep(0.55, 1.2, b * edge);
+  vec3 col = mix(uTone * 0.86, mix(uTone, vec3(1.0), 0.42), hot); // deeper in the tongues, brighter where it peaks
+  o = vec4(col * al, al);
+}`;
+    const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
+    gl.bindAttribLocation(pr, 0, 'aPos'); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { card.classList.add('nogl'); return st; }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; for (const n of ['uSize', 'uPx', 'uR', 'uT', 'uOpen', 'uGain', 'uTone']) U[n] = gl.getUniformLocation(pr, n);
+    const frame = now => {
+      st.raf = 0;
+      if (card.hidden) return;
+      const w = card.offsetWidth, h = card.offsetHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+      if (!w || !h) return;
+      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+      const t = RM ? 8 : (now - st.t0) / 1000, open = RM ? 1 : clamp(t / .9, 0, 1);
+      gl.viewport(0, 0, pw, ph); gl.useProgram(pr);
+      gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph);
+      gl.uniform1f(U.uR, parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0);
+      gl.uniform1f(U.uT, t + 3); gl.uniform1f(U.uOpen, open < 1 ? open : 0); gl.uniform3f(U.uTone, ...st.tone); gl.uniform1f(U.uGain, st.gain);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (!RM && !document.hidden) st.raf = requestAnimationFrame(frame); // keeps moving while the card is open
+    };
+    st.draw = restart => {
+      if (restart) st.t0 = performance.now();
+      if (!st.raf) st.raf = requestAnimationFrame(frame);
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !card.hidden) st.draw(); });
+    return st;
+  })();
   function placeTip() {
     if (hov < 0 || tip.hidden) return;
     if (drag || !PS[hov]) { hideTip(); return; }
@@ -782,8 +894,8 @@
   const threads = new Map(); // 'a>b' -> {a, b, live, c}: a session's skills in the order it took them up, in its colour
   // Each time a session starts working it draws a new colour at random, and keeps it until that run ends; two sessions
   // at work together never share one while there are colours left, and a new run never repeats the colour of the one
-  // before. Orange is left out: it marks your pick.
-  const HUES = ['214,48,49', '37,99,235', '22,150,72', '139,62,224', '214,51,132', '12,140,140', '176,124,8', '14,150,200', '140,84,48'];
+  // before.
+  const HUES = ['242,113,28', '214,48,49', '37,99,235', '22,150,72', '139,62,224', '214,51,132', '12,140,140', '176,124,8', '14,150,200', '140,84,48'];
   const hueOf = new Map(); // session id -> {k: its place in HUES, off: when its run ended, 0 while it works}
   const hue = s => { const h = s && hueOf.get(s.id); return h && s.busy ? HUES[h.k] : RUNC; };
   function assignHues() {
@@ -986,6 +1098,7 @@
     r.hidden = feed !== 'on';
     r.classList.toggle('on', !!who);
     if (who) r.style.setProperty('--run', `rgb(${TINT[i]})`); else r.style.removeProperty('--run');
+    if (i === sel) setTone(i);
     $('cRunText').textContent = who ? `In use in ${who.join(', ')}` : 'Not in use';
   }
   function setFeed(f) {
@@ -1246,7 +1359,6 @@
       else if (i >= 0) { setFocusGroup(-1, false); select(i, true); } // a click flies in to the neuron
       else if (sel >= 0) select(-1); else setFocusGroup(-1, false);
     } else if (d.pan || d.zoom || performance.now() - d.t > 90) wy = wp = 0; // let go after a pause: no glide
-    else if (Math.abs(wy) > 1.2) spinDir = Math.sign(wy); // a flick also sets which way it keeps turning
     touched();
   };
   cv.addEventListener('pointerup', endPtr);
@@ -1329,7 +1441,7 @@
     sel = i; nbr = new Set(i >= 0 ? adj[i].map(a => a[0]) : []); dirty = true;
     hideTip();
     if (i < 0) {
-      card.hidden = true;
+      card.hidden = true; lead.setAttribute('hidden', '');
       if (inside) (returnTo && returnTo.isConnected ? returnTo : cv).focus({ preventScroll: true });
       returnTo = null;
       return;
@@ -1339,8 +1451,11 @@
     $('cSub').textContent = `${glabel(g)} · ${groups[g].source}`;
     renderDesc(i); renderRel(i); renderRun(i);
     $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
-    if (card.hidden) { card.hidden = false; card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); }
-    fitDesc(); measureCard();
+    setTone(i);
+    if (card.hidden) { card.hidden = false; card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); rim.draw(true); }
+    else rim.draw();
+    lead.classList.remove('draw'); void lead.getBoundingClientRect(); lead.classList.add('draw'); // the leader draws out again
+    fitDesc(); measureCard(); placeCard();
     if (from) returnTo = from;
     if (from || inside) card.focus({ preventScroll: true });
     if (go) flyToNeuron(i);
@@ -1484,7 +1599,8 @@
         f.setAttribute('width', w); f.setAttribute('height', h); im.setAttribute('width', w); im.setAttribute('height', h);
         im.setAttribute('href', lensMap(w, h, rad, band));
         dm.setAttribute('scale', String(-Math.round(band * 1.5))); // negative: take from further in, so the edge magnifies
-        el.style.backdropFilter = `url(#${id}) blur(2.5px) saturate(190%) brightness(1.06)`;
+        const bl = getComputedStyle(el).getPropertyValue('--glass-blur').trim() || '2.5px';
+        el.style.backdropFilter = `url(#${id}) blur(${bl}) saturate(190%) brightness(1.06)`;
       };
       new ResizeObserver(draw).observe(el); draw();
     });
