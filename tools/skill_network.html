@@ -1475,7 +1475,10 @@ void main() {
     if (!PAGE_CSS_URI) PAGE_CSS_URI = encodeURIComponent(esc(PAGE_CSS));
     const head = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="0 0 ${w} ${h}" data-theme="${DARK ? 'dark' : 'light'}">` +
       `<foreignObject x="${-pane.clientLeft}" y="${-pane.clientTop}" width="${ow}" height="${oh}">` +
-      `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${ow}px;height:${oh}px;font:13px/1.45 var(--font);color:var(--ink)">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${ow}px;height:${oh}px;font:13px/1.45 var(--font);color:var(--ink);` +
+      // the page sets its text smoothing on html and body, which a picture has neither of: without it here, macOS draws the
+      // picture's text heavier, and it read bold, then regular, as the page's copy took over
+      '-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale">' +
       '<style>';
     const tail = `${esc(fix)}</style>${new XMLSerializer().serializeToString(cl)}</div></foreignObject></svg>`;
     const img = new Image();
