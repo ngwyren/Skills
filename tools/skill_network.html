@@ -768,7 +768,7 @@
     drawSomas();
     drawSignals(now);
     drawLabels();
-    if (ptr && !drag && !pinch) hover(ptr[0], ptr[1]); // the network turns under a still pointer
+    if (ptr && !drag && !pinch) hover(ptr[0], ptr[1], true); // the network turns under a still pointer
     placeCard(); placeTip();
   }
   const BANDS = 16, SB = 12; // depth steps for the lines and the dots: fine enough that turning never shows a step
@@ -1732,7 +1732,8 @@ void main() {
       if (!ok() || host.hidden || closing) return;
       if (pane.classList.contains('revealing')) { refresh(); return; }
       for (const c of pane.children) {
-        if (!c.classList.contains('rimgl')) c.animate([{ opacity: 0, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 140, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+        // a quick fade, without the blur it had: blurred, the small text read bold, then regular as it came into focus
+        if (!c.classList.contains('rimgl')) c.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 120, easing: 'cubic-bezier(.2, .7, .2, 1)' });
       }
     }
     function refresh() { // its contents changed as they came in: a new picture of them, under the front as it goes
@@ -2185,8 +2186,20 @@ void main() {
     }
     return -1;
   }
-  function hover(mx, my) { // under the pointer: a group name, which lights up, or a neuron, whose name shows in a tip
-    const g = pickGroup(mx, my), i = g >= 0 ? -1 : pick(mx, my);
+  function under(i, mx, my, k = 1) { // whether neuron i is under the pointer, within k times its reach
+    if (i < 0 || !PS[i] || PV[i] < .3 || GROW[i] < .3) return false;
+    const r = Math.max(10, SZ[i] * .42) * k, dx = PX[i] - mx, dy = PY[i] - my;
+    return dx * dx + dy * dy <= r * r;
+  }
+  // Under the pointer: a group name, which lights up, or a neuron, whose name shows in a tip. The dot the tip names, or
+  // waits to name, holds on: each frame, as the network turns under the pointer, while the dot stays within half as far
+  // again as its reach; on a move of the pointer, until it is more than 60% of its reach away. Picking the nearest afresh
+  // each frame let a neighbour drifting in under a still pointer take the tip over every few seconds, and each takeover
+  // swapped the name in, which looked like a glitch.
+  function hover(mx, my, still = false) {
+    const keep = hov >= 0 ? hov : tipNext;
+    const stay = keep >= 0 && keep !== sel && under(keep, mx, my, still ? 1.5 : .6);
+    const g = stay ? -1 : pickGroup(mx, my), i = stay ? keep : g >= 0 ? -1 : pick(mx, my);
     if (g !== hovGroup) { hovGroup = g; dirty = true; }
     ptrOn = i;
     if (i >= 0) { clearTimeout(tipLeave); tipLeave = 0; }
