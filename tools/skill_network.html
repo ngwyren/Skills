@@ -1485,7 +1485,19 @@ void main() {
     return moving;
   }
   let last = 0, frameDt = 0;
+  // How fast the screen refreshes: the shortest gap between calls of late. On a faster screen than 60 Hz the network is
+  // drawn about 60 times a second (every other refresh at 120 or 144 Hz), as Safari does on a Mac: each frame then has
+  // twice the time, and the glass over the moving network is worked out half as often, so frames stop being missed.
+  // Motion follows the clock, so nothing moves slower.
+  const BEATS = new Float32Array(60).fill(16.7);
+  let beatAt = 0, beatN = 0, beatSkip = 0;
   function frame(now) {
+    const gap = now - beatAt; beatAt = now;
+    if (gap > 2 && gap < 60) { BEATS[beatN] = gap; beatN = (beatN + 1) % BEATS.length; }
+    let beat = Infinity;
+    for (let k = 0; k < BEATS.length; k++) if (BEATS[k] < beat) beat = BEATS[k];
+    if (++beatSkip < Math.max(1, Math.round(1000 / beat / 60))) { requestAnimationFrame(frame); return; } // refreshes per drawn frame
+    beatSkip = 0;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
     const moving = stepCam(dt), busy = stepLive(dt, now), born = stepBirths(now);
     PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
