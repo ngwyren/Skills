@@ -83,6 +83,10 @@ GROUPS = [
     ('Archify', 'archify', 'B8834A', 'https://github.com/tt-a1i/archify', 'tt-a1i/archify',
      'Vẽ sơ đồ thành một file HTML mở được ở mọi trình duyệt: kiến trúc, quy trình, sequence, luồng dữ liệu, '
      'vòng đời, ERD, class, cây, timeline, waterfall. Kèm archify-pr để giải thích pull request. Cần Node.js 18+.'),
+    ('UI UX Pro Max', 'ui-ux-pro-max', 'A0B83C', 'https://github.com/nextlevelbuilder/ui-ux-pro-max-skill',
+     'nextlevelbuilder/ui-ux-pro-max-skill',
+     'Dữ liệu thiết kế UI/UX tra cứu ngay trên máy: style, bảng màu theo loại sản phẩm, cặp font, hướng dẫn UX, '
+     'biểu đồ và quy tắc cho từng stack, kèm script Python ghép thành cả một design system. Cần Python 3.'),
     ('Khác', 'khac', '9C9C9C', '', 'chưa xếp nhóm',
      'Skill thêm vào sau mà script chưa biết thuộc bộ nào. Thêm một dòng cho commit của chúng trong group_of().'),
 ]
@@ -108,6 +112,8 @@ def git(*args):
 
 def group_of(name, commit):
     """The group of a skill, from the commit that first added its SKILL.md."""
+    if name == 'ui-ux-pro-max':  # by name: it gets its group before it is committed, so it is born into it on the page
+        return 'UI UX Pro Max'
     c = commit or ''
     if c.startswith('5903c7f'):
         return 'ECC'

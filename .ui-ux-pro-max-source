@@ -1,0 +1,10 @@
+source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+commit: b423bd51c526f17ba85c9f1f68a9d67e3be98c70
+version: 2.15.0
+installed: 2026-12-08
+scope: 1 skill (ui-ux-pro-max), copied unmodified from the repo's .claude/skills/ui-ux-pro-max folder (89 files, about 4 MB)
+skipped: the companion skills in .claude/skills (banner-design, brand, design, design-system, slides, ui-styling; design-system has the same name as a skill already here), the CLI, the docs and everything else outside that folder
+license: MIT, LICENSE-ui-ux-pro-max at the repo root (the skill folder ships none)
+what it is: searchable UI/UX design data with Python scripts to query it: 80 styles, 194 product colour palettes with reasoning profiles, 74 font pairings, 141 UX guidelines, 105 icons, 20 GSAP motion presets, 25 chart types and rules for 23 stacks. scripts/search.py answers a query in one domain, or puts together a whole design system (--design-system), which it can save into a project (--persist) or show as an HTML preview (--preview).
+needs: Python 3, no extra packages. Where `python` is not on PATH, `uv run --no-project python <skill>/scripts/search.py ...` runs the scripts.
+network: none; the scripts only read the bundled data, and write files only when asked to save a design system or a preview.
