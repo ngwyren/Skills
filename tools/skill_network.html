@@ -422,6 +422,70 @@
       localStorage.setItem(layoutKey(), JSON.stringify(v));
     } catch (e) { /* ignore */ }
   }
+  // A rebuilt network keeps its shape: each skill's place is kept by name, so a skill learned since the page was last open
+  // is laid in beside the skills it is closest to, and the rest stay where they were instead of being laid out anew.
+  const PLACES_KEY = 'skill-net3d-places';
+  function savePlaces() {
+    try {
+      const v = {};
+      for (let i = 0; i < N; i++) v[nm(i)] = [+X[i].toFixed(1), +Y[i].toFixed(1), +Z[i].toFixed(1)];
+      localStorage.setItem(PLACES_KEY, JSON.stringify(v));
+    } catch (e) { /* ignore */ }
+  }
+  function placeNew() { // the places from last time, and the skills new since then laid in among them; null if too much changed
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(PLACES_KEY) || 'null'); } catch (e) { /* none */ }
+    if (!v || typeof v !== 'object') return null;
+    const old = new Uint8Array(N), fresh = [];
+    for (let i = 0; i < N; i++) {
+      const p = v[nm(i)];
+      if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; old[i] = 1; }
+      else fresh.push(i);
+    }
+    if (N - fresh.length < N * .6) return null; // another network: lay it all out again
+    const rand = rng(13);
+    let far = 0;
+    for (let i = 0; i < N; i++) if (old[i]) far = Math.max(far, Math.hypot(X[i], Y[i], Z[i]));
+    for (const i of fresh) { // by the skills it links to, else in its group, else out at the edge
+      let x = 0, y = 0, z = 0, n = 0;
+      for (const [j] of adj[i]) if (old[j]) { x += X[j]; y += Y[j]; z += Z[j]; n++; }
+      if (!n) for (let j = 0; j < N; j++) if (old[j] && gp(j) === gp(i)) { x += X[j]; y += Y[j]; z += Z[j]; n++; }
+      if (n) { x /= n; y /= n; z /= n; }
+      const u = rand() * 2 - 1, t = rand() * TAU, s = Math.sqrt(1 - u * u), r = n ? 18 : far * .9;
+      X[i] = x + r * s * Math.cos(t); Y[i] = y + r * u; Z[i] = z + r * s * Math.sin(t);
+    }
+    if (fresh.length) settle(fresh, rand);
+    return fresh;
+  }
+  function settle(ids, rand) { // the forces of layout(), on the new skills only: they find their place, the old ones stay put
+    const gi = Int32Array.from(nodes, n => n[1]), gc = new Float64Array(GN * 3), v = ids.map(() => [0, 0, 0]);
+    const ITER = 160, KR = 900, KS = .08, KX = .008, KC = .05, KG = .008;
+    for (let i = 0; i < N; i++) { const g = gi[i] * 3; gc[g] += X[i]; gc[g + 1] += Y[i]; gc[g + 2] += Z[i]; }
+    for (let k = 0; k < GN * 3; k++) gc[k] /= Math.max(1, gSize[(k / 3) | 0]);
+    for (let it = 0; it < ITER; it++) {
+      ids.forEach((i, q) => {
+        let fx = 0, fy = 0, fz = 0;
+        for (let j = 0; j < N; j++) {
+          if (j === i) continue;
+          let dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j], d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < 1) { dx = rand() - .5; dy = rand() - .5; dz = rand() - .5; d2 = 1; }
+          const f = (gi[i] === gi[j] ? KR : KR * 1.5) / (d2 * Math.sqrt(d2));
+          fx += dx * f; fy += dy * f; fz += dz * f;
+        }
+        for (const [j, k] of adj[i]) {
+          const same = gi[i] === gi[j], dx = X[j] - X[i], dy = Y[j] - Y[i], dz = Z[j] - Z[i], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+          const f = (same ? KS : KX) * (d - (same ? 22 + (100 - links[k][2]) * .12 : 70)) / d;
+          fx += dx * f; fy += dy * f; fz += dz * f;
+        }
+        const g = gi[i] * 3, w = v[q], cap = 12 * (1 - it / ITER) + .5;
+        fx += (gc[g] - X[i]) * KC - gc[g] * KG; fy += (gc[g + 1] - Y[i]) * KC - gc[g + 1] * KG; fz += (gc[g + 2] - Z[i]) * KC - gc[g + 2] * KG;
+        w[0] = (w[0] + fx) * .55; w[1] = (w[1] + fy) * .55; w[2] = (w[2] + fz) * .55;
+        const sp = Math.hypot(w[0], w[1], w[2]);
+        if (sp > cap) { w[0] *= cap / sp; w[1] *= cap / sp; w[2] *= cap / sp; }
+        X[i] += w[0]; Y[i] += w[1]; Z[i] += w[2];
+      });
+    }
+  }
 
   // ---------- geometry built once ----------
   const GC = new Float64Array(GN * 3), GR = new Float64Array(GN); // group centres, and the radius holding 90% of each group
@@ -510,6 +574,67 @@
   const focusOn = () => sel >= 0 || focusGroup >= 0;
   const isOn = i => !focusOn() || i === sel || nbr.has(i) || (focusGroup >= 0 && gp(i) === focusGroup);
   const coreR = (i, sc) => clamp((1.6 + Math.sqrt(deg[i]) * .5) * sc, .9, 12); // the dot a neuron is drawn as
+
+  // ---------- a skill learned since the page was last open: it is born, then wires itself to the skills closest to it ----------
+  const GROW = new Float32Array(N).fill(1); // how far each dot has grown: 0 not born yet … 1
+  const FRESH = new Float32Array(N); // 1 while a new skill is being born and named, easing back to grey after
+  const LGROW = new Float32Array(L).fill(1); // how much of each link has been drawn out from its new end
+  const births = []; // {i, t0, ks}: ks its links, closest first, each drawn out from it in turn
+  const B_DOT = 700, B_LINK0 = 500, B_STEP = 170, B_LINK = 750, B_HOLD = 3000, B_FADE = 1500; // ms
+  function welcome(ids) { // fly to the new skills, far enough out to see their links reach the skills they join; then the births
+    if (!RM) {
+      let x = 0, y = 0, z = 0, r = 0;
+      for (const i of ids) { x += X[i]; y += Y[i]; z += Z[i]; }
+      x /= ids.length; y /= ids.length; z /= ids.length;
+      if (ids.length === 1) { // half way to where its links go, so the new skill sits a little off the middle and its links fan out
+        const i = ids[0], js = adj[i].map(a => a[0]);
+        if (js.length) {
+          let mx = 0, my = 0, mz = 0;
+          for (const j of js) { mx += X[j]; my += Y[j]; mz += Z[j]; }
+          x = (x + mx / js.length) / 2; y = (y + my / js.length) / 2; z = (z + mz / js.length) / 2;
+          const ds = js.map(j => Math.hypot(X[j] - x, Y[j] - y, Z[j] - z)).sort((p, q) => p - q);
+          r = ds[Math.floor((ds.length - 1) * .8)];
+        }
+      }
+      for (const i of ids) r = Math.max(r, Math.hypot(X[i] - x, Y[i] - y, Z[i] - z));
+      flyToBall(x, y, z, r + 10, .14, 1);
+    }
+    const start = performance.now() + (fly ? fly.dur * 1000 : 0) + 250, gap = Math.min(400, 4000 / ids.length), taken = new Set();
+    ids.forEach((i, n) => {
+      const ks = strong[i].map(a => a[1]).filter(k => !taken.has(k)); // a link between two new skills grows from the first
+      ks.forEach(k => taken.add(k));
+      births.push({ i, t0: start + n * gap, ks });
+      GROW[i] = 0; FRESH[i] = 1;
+      for (const k of ks) LGROW[k] = 0;
+    });
+    dirty = true;
+  }
+  function stepBirths(now) { // true while a birth still moves
+    if (!births.length) return false;
+    for (let q = births.length - 1; q >= 0; q--) {
+      const b = births[q], i = b.i, t = now - b.t0;
+      if (RM) { // no motion: it is just there, named for a while
+        GROW[i] = 1; for (const k of b.ks) LGROW[k] = 1;
+        FRESH[i] = t < 6000 ? 1 : 0;
+        if (t >= 6000) births.splice(q, 1);
+        continue;
+      }
+      GROW[i] = t <= 0 ? 0 : t >= B_DOT ? 1 : 1 - Math.pow(1 - t / B_DOT, 3);
+      b.ks.forEach((k, n) => {
+        const u = clamp((t - B_LINK0 - n * B_STEP) / B_LINK, 0, 1), was = LGROW[k];
+        LGROW[k] = ease(u);
+        if (u >= 1 && was < 1) { // the skill at the far end feels it arrive, as it does an impulse
+          const j = links[k][0] === i ? links[k][1] : links[k][0];
+          if (!RUN[j] && ACT[j] < .02) TINT[j] = RUNC; // in ink: a birth is no session's
+          SPK[j] = Math.min(1, SPK[j] + .85);
+        }
+      });
+      const f = (t - B_LINK0 - Math.max(0, b.ks.length - 1) * B_STEP - B_LINK - B_HOLD) / B_FADE;
+      FRESH[i] = f <= 0 ? 1 : f >= 1 ? 0 : 1 - ease(f);
+      if (f >= 1) births.splice(q, 1);
+    }
+    return true;
+  }
   function draw(now) {
     setView();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -521,6 +646,7 @@
     }
     drawLinks();
     drawThreads();
+    drawBirths();
     drawSomas();
     drawImpulses(now);
     drawSignals(now);
@@ -551,6 +677,7 @@
     const focus = focusOn(), used = new Uint8Array(HOT + 1);
     for (let k = 0; k < L; k++) {
       SLOT[k] = -1;
+      if (LGROW[k] < 1) continue; // still being drawn out from a new skill: drawBirths() has it
       const a = links[k][0], b = links[k][1];
       if (!PS[a] || !PS[b] || !proj(QX[k], QY[k], QZ[k], P4)) continue;
       const x0 = PX[a], y0 = PY[a], x1 = PX[b], y1 = PY[b], qx = P4[0], qy = P4[1];
@@ -609,7 +736,7 @@
       if (v < .02) continue;
       const on = isOn(i);
       SZ[i] = clamp((10 + Math.sqrt(deg[i]) * 3.4) * sc, 3, 90) * (i === sel ? 1.6 : focus && on ? 1.15 : 1); // its reach, for picking
-      if (i === sel || ACT[i] > .01 || SPK[i] > .02) { hot.push(i); continue; }
+      if (i === sel || ACT[i] > .01 || SPK[i] > .02 || FRESH[i] > .01) { hot.push(i); continue; }
       if (v < .98) { solo.push(i); continue; } // passing by the camera: it fades out on its own
       const r = coreR(i, sc), p = on ? core[Math.min(SB - 1, (PF[i] * SB) | 0)] : dimCore;
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
@@ -625,7 +752,10 @@
     hot.sort((p, q) => (p === sel) - (q === sel) || PS[p] - PS[q]); // the far ones first, the one picked on top
     for (const i of hot) { // in use: its session's colour, a size up, with a fine ring round it that grows and shrinks while it runs;
       // an impulse arriving tints it for a moment. The one picked is the same (in ink if nothing uses it) and keeps its ring.
-      const me = i === sel, a = ACT[i], s = me ? 1 : Math.max(a, .7 * SPK[i]), r = coreR(i, PS[i]) * (1 + .5 * s) + .8 * s;
+      // A new skill grows from nothing (in ink: no session has tinted it yet), with no ring, and goes grey once it is wired in.
+      const me = i === sel, a = ACT[i], s = me ? 1 : Math.max(a, .7 * SPK[i], FRESH[i]);
+      const r = (coreR(i, PS[i]) * (1 + .5 * s) + .8 * s) * GROW[i];
+      if (r < .05) continue;
       ctx.globalAlpha = PV[i] * (isOn(i) ? 1 : .3); ctx.fillStyle = `rgb(${me ? toneOf(i) : mix(GREY, TINT[i], s)})`;
       ctx.beginPath(); ctx.arc(PX[i], PY[i], r, 0, TAU); ctx.fill();
       if (!me && a < .02) continue;
@@ -666,6 +796,34 @@
       if (!proj(Q3[0], Q3[1], Q3[2], P4)) continue;
       ctx.fillStyle = `rgb(${s.c})`;
       ctx.beginPath(); ctx.arc(P4[0], P4[1], 3.8, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+  }
+  function drawBirths() { // a new skill's links, drawn out from it in ink one after another, a dot leading each one
+    if (!births.length) return;
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.4;
+    for (const b of births) {
+      const i = b.i, fr = FRESH[i];
+      for (const k of b.ks) {
+        const p = LGROW[k];
+        if (p <= 0) continue;
+        const fromA = links[k][0] === i, j = fromA ? links[k][1] : links[k][0];
+        const al = fr * Math.min(PV[i], PV[j]) * (isOn(i) || isOn(j) ? 1 : .3);
+        if (al < .03 || !PS[i] || !PS[j]) continue;
+        const m = Math.max(2, Math.ceil(16 * p));
+        let ok = true;
+        ctx.beginPath();
+        for (let q = 0; q <= m; q++) {
+          linkPt(k, fromA ? p * q / m : 1 - p * q / m, IP);
+          if (!proj(IP[0], IP[1], IP[2], P4)) { ok = false; break; }
+          if (q) ctx.lineTo(P4[0], P4[1]); else ctx.moveTo(P4[0], P4[1]);
+        }
+        if (!ok) continue;
+        ctx.strokeStyle = `rgba(${RUNC},${(.8 * al).toFixed(3)})`; ctx.stroke();
+        if (p < 1) {
+          ctx.globalAlpha = al; ctx.fillStyle = `rgb(${RUNC})`;
+          ctx.beginPath(); ctx.arc(P4[0], P4[1], 2.2, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
     }
   }
   const LW = new Float32Array(N); // label widths at 10.5px, measured once
@@ -724,13 +882,15 @@
     const named = new Set(), tags = [], boxes = [], grpBoxes = [];
     if (sel >= 0) nbr.forEach(j => named.add(j));
     for (const i of runBy.keys()) named.add(i);
+    for (const b of births) if (GROW[b.i] > .5 && FRESH[b.i] > .02) named.add(b.i); // a new skill, named while it is born
     const WHO = `500 11px ${FONT}`;
     for (const i of named) {
       if (i === sel || !PS[i] || PV[i] < .3 || PX[i] < -50 || PX[i] > W + 50 || PY[i] < -20 || PY[i] > H + 20) continue;
-      const run = ACT[i] > .5, font = `${run ? 600 : 500} ${run ? 12 : 11}px ${FONT}`;
-      const nw = textW(nm(i), font), who = run && runBy.has(i) ? runBy.get(i).join(', ') : '';
+      const busy = ACT[i] > .5, born = !busy && FRESH[i] > .02, run = busy || born;
+      const font = `${run ? 600 : 500} ${run ? 12 : 11}px ${FONT}`;
+      const nw = textW(nm(i), font), who = busy && runBy.has(i) ? runBy.get(i).join(', ') : born ? 'new' : '';
       const ww = who ? textW(who, WHO) + 8 : 0;
-      tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, who });
+      tags.push({ i, x: PX[i] + 11, y: PY[i], w: nw + ww, nw, font, run, who, a: born ? FRESH[i] : 1 });
     }
     tags.sort((p, q) => (q.run - p.run) || p.y - q.y); // in use first, then top to bottom
     for (const t of tags) { // a name that would sit on another one moves down below it
@@ -762,15 +922,15 @@
       say(t2, G2, '120,127,138', .92 * a, lx, ly + 7, true);
     }
     for (const t of tags) {
-      say(nm(t.i), t.font, t.run ? TINT[t.i] : '96,103,114', t.run ? 1 : .92, t.x, t.y);
-      if (t.who) say(t.who, WHO, '96,103,114', .95, t.x + t.nw + 8, t.y);
+      say(nm(t.i), t.font, t.run ? TINT[t.i] : '96,103,114', (t.run ? 1 : .92) * t.a, t.x, t.y);
+      if (t.who) say(t.who, WHO, '96,103,114', .95 * t.a, t.x + t.nw + 8, t.y);
     }
     const NF = `500 10.5px ${FONT}`, want = WANT;
     want.fill(0);
     if (zoom < .62) { // flown in: name the nearest busy neurons that have room
       const cand = [];
       for (let i = 0; i < N; i++) {
-        if (PS[i] && PF[i] > .4 && PV[i] > .6 && !named.has(i) && i !== sel && isOn(i) && PX[i] > 0 && PX[i] < W - 40 && PY[i] > 10 && PY[i] < H - 10) cand.push(i);
+        if (PS[i] && PF[i] > .4 && PV[i] > .6 && GROW[i] > .9 && !named.has(i) && i !== sel && isOn(i) && PX[i] > 0 && PX[i] < W - 40 && PY[i] > 10 && PY[i] < H - 10) cand.push(i);
       }
       cand.sort((a, b) => (NA[b] > .5) - (NA[a] > .5) || PS[b] * (3 + Math.sqrt(deg[b])) - PS[a] * (3 + Math.sqrt(deg[a]))); // names already up keep their place
       const taken = boxes.concat(grpBoxes);
@@ -1045,7 +1205,7 @@ void main() {
     for (let q = impulses.length - 1; q >= 0; q--) {
       const m = impulses[q];
       if (now - m.t0 >= m.dur) {
-        if (!RUN[m.to] && ACT[m.to] < .02) TINT[m.to] = m.c;
+        if (!RUN[m.to] && ACT[m.to] < .02 && FRESH[m.to] < .01) TINT[m.to] = m.c; // a skill being born stays in ink
         SPK[m.to] = Math.min(1, SPK[m.to] + .85); impulses.splice(q, 1);
       }
     }
@@ -1327,9 +1487,9 @@ void main() {
   let last = 0, frameDt = 0;
   function frame(now) {
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
-    const moving = stepCam(dt), busy = stepLive(dt, now);
+    const moving = stepCam(dt), busy = stepLive(dt, now), born = stepBirths(now);
     PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
-    if (moving || busy || dirty) { draw(now); dirty = labelsMoving; } // names still fading in or out want more frames
+    if (moving || busy || born || dirty) { draw(now); dirty = labelsMoving; } // names still fading in or out want more frames
     requestAnimationFrame(frame);
   }
 
@@ -1337,7 +1497,7 @@ void main() {
   function pick(mx, my) { // nearest neuron under the pointer; when two overlap, the one in front
     let best = -1, bs = Infinity;
     for (let i = 0; i < N; i++) {
-      if (!PS[i] || PV[i] < .3) continue;
+      if (!PS[i] || PV[i] < .3 || GROW[i] < .3) continue; // not born yet: nothing to point at
       const r = Math.max(10, SZ[i] * .42), dx = PX[i] - mx, dy = PY[i] - my, d2 = dx * dx + dy * dy;
       if (d2 > r * r) continue;
       const score = d2 / (r * r) - PF[i] * .5;
@@ -1763,13 +1923,16 @@ void main() {
   }
   function init() {
     try {
-      if (!loadLayout()) { layout(); saveLayout(); }
+      let fresh = null;
+      if (!loadLayout()) { fresh = placeNew(); if (!fresh) layout(); saveLayout(); }
+      savePlaces();
       measure(); buildLinks();
       cam.d = fitD;
       ctx.font = `500 10.5px ${FONT}`;
       for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
       setLive(live);
       restoreView(); // nothing made up on the way in: what moves is what the sessions do
+      if (fresh && fresh.length) welcome(fresh); // and what was learned since last time
       ready = true;
       $('status').remove();
       connect();
