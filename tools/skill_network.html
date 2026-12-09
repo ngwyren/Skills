@@ -1704,12 +1704,22 @@ void main() {
       }
       done();
     }
+    // new contents while it shows, at once: they come into focus over 140 ms where they are, with no front; while it is
+    // still coming in, its picture is taken again under the front
+    function swap(fn) {
+      fn();
+      if (!ok() || host.hidden || closing) return;
+      if (pane.classList.contains('revealing')) { refresh(); return; }
+      for (const c of pane.children) {
+        if (!c.classList.contains('rimgl')) c.animate([{ opacity: 0, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 140, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+      }
+    }
     function refresh() { // its contents changed as they came in: a new picture of them, under the front as it goes
       if (!ok() || host.hidden || closing || !pane.classList.contains('revealing')) return;
       const me = token;
       snap().then(v => { if (v && me === token && !closing && pane.classList.contains('revealing')) put(v); });
     }
-    return { open, close, hold, refresh, get ok() { return ok(); }, get closing() { return closing; } };
+    return { open, close, hold, swap, refresh, get ok() { return ok(); }, get closing() { return closing; } };
   }
   let tipAt = -1; // the dot the tip names, which it stays by as it goes
   function placeTip() {
@@ -1719,8 +1729,8 @@ void main() {
     if (i < 0 || !PS[i]) return;
     tip.style.transform = `translate(${PX[i].toFixed(2)}px, ${PY[i].toFixed(2)}px) translate(-50%, calc(-100% - 12px))`;
   }
-  // The tip comes and goes as a skill card does, and moving straight on to the next dot, the next name comes in over the
-  // one before. Without the GPU it pops out of its dot like a bubble instead: it grows from its foot with a slight
+  // The tip comes and goes as a skill card does, once the pointer rests on a dot, and moving straight on to the next dot,
+  // the next name comes into focus in its place at once. Without the GPU it pops out of its dot like a bubble instead: it grows from its foot with a slight
   // overshoot and settles, gives a small bump moving on to the next dot, and goes quicker and quieter than it came.
   const tipIn = $('tipIn');
   const SPRING = 'linear(0, .018 2%, .067 4%, .139 6%, .225 8%, .319 10%, .465 13%, .606 16%, .771 20%, .9 24%, .99 28%, 1.056 33%, 1.082 38%, 1.078 44%, 1.057 50%, 1.026 58%, 1.001 68%, .993 80%, 1)';
@@ -1736,7 +1746,7 @@ void main() {
       : [{ scale: '.93' }, { scale: '1' }], { duration: fresh ? 440 : 360, easing: SPRING });
   }
   function hideTip() {
-    hov = -1; cv.classList.remove('hot');
+    hov = ptrOn = tipNext = -1; clearTimeout(tipWait); clearTimeout(tipLeave); tipLeave = 0; cv.classList.remove('hot');
     if (tipPop.ok) { tipPop.close(); return; }
     if (tip.hidden || tipGoing) return;
     if (RM) { tip.hidden = true; return; }
@@ -2152,16 +2162,31 @@ void main() {
   function hover(mx, my) { // under the pointer: a group name, which lights up, or a neuron, whose name shows in a tip
     const g = pickGroup(mx, my), i = g >= 0 ? -1 : pick(mx, my);
     if (g !== hovGroup) { hovGroup = g; dirty = true; }
-    if ((i < 0 || i === sel) && hov >= 0) hideTip();
+    ptrOn = i;
+    if (i >= 0) { clearTimeout(tipLeave); tipLeave = 0; }
+    if (i === sel && hov >= 0) hideTip();
+    else if (i < 0 && hov >= 0 && !tipLeave) { // off the dot: the tip waits a moment, so crossing a gap to the next dot keeps it
+      tipLeave = setTimeout(() => { tipLeave = 0; if (ptrOn < 0 && hov >= 0) hideTip(); }, TIP_REST);
+    }
     cv.classList.toggle('hot', g >= 0 || i >= 0);
     if (i >= 0 && i !== sel && i !== hov) {
       const fresh = tip.hidden || tipGoing; // popping up, or bumping on to the next dot
-      if (tipPop.ok && !tip.hidden) tipPop.hold(); // the name it shows stands in, and the next comes in over it
-      hov = tipAt = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = glabel(gp(i)) + runWord(i);
-      dirty = true;
-      if (tipPop.ok) tipPop.open(); else { tip.hidden = false; bumpTip(fresh); }
+      if (!tipPop.ok) { nameTip(i); tip.hidden = false; bumpTip(fresh); }
+      else if (!tip.hidden && !tipPop.closing) tipPop.swap(() => nameTip(i)); // showing: the next name comes in at once
+      else if (i !== tipNext) { // coming: only once the pointer rests on the dot, so a quick sweep across the network shows none
+        clearTimeout(tipWait); tipNext = i;
+        tipWait = setTimeout(() => {
+          tipNext = -1;
+          if (ptrOn !== i || i === sel || drag) return;
+          if (!tip.hidden) tipPop.hold(); // going still: what it shows stands in, and the name comes in over it
+          nameTip(i); tipPop.open();
+        }, TIP_REST);
+      }
     }
   }
+  const TIP_REST = 140; // ms the pointer rests on a dot before its tip comes
+  let ptrOn = -1, tipNext = -1, tipWait = 0, tipLeave = 0; // the dot under the pointer, and the one whose tip waits to come
+  function nameTip(i) { hov = tipAt = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = glabel(gp(i)) + runWord(i); dirty = true; }
   const ptrs = new Map();
   let tap = { t: -1e9, x: 0, y: 0 };
   cv.addEventListener('contextmenu', e => e.preventDefault());
