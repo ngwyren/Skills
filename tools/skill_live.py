@@ -17,6 +17,8 @@ each one is doing. Everything comes from files Claude Code keeps on this machine
   editing a file in the skill's folder) until the session's turn ends.
 - <Claude app data>/Local Storage/leveldb: the desktop app's web storage, for the few notes it keeps on cloud
   sessions (see CloudList). What the feed works out from them is kept in CLOUD_STATE, its only file besides LOG.
+- <Claude app data>/Cache/Cache_Data: the desktop app's web cache, which keeps the stream of events of each cloud
+  session the app has open, so its steps and skills show as a local session's do (see CloudStreams).
 
 The server listens on the loopback address only and answers only requests addressed to it by that name, with no
 cross-origin access, so other websites cannot read what the sessions are doing. Standard library only.
@@ -34,6 +36,7 @@ import threading
 import time
 import urllib.request
 import webbrowser
+import zlib
 from collections import OrderedDict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -48,6 +51,8 @@ QUIET = 90 * 1000         # with no session list: a session that wrote nothing f
 CLOUD_TAIL = 60 * 1000       # the app notes a cloud session's last message of a turn just after the turn's end
 CLOUD_TURN = 30 * 60 * 1000  # a cloud session not heard from for this long is taken to be done, though no end was seen
 CLOUD_STATE = os.path.join(tempfile.gettempdir(), 'skill-live-cloud.json')  # what the feed knows of cloud turns
+CLOUD_LIVE = 90 * 1000       # a cloud session's event stream the app wrote to this lately is open: its steps show
+CLOUD_QUIET = 5 * 60 * 1000  # a streamed turn with nothing from it for this long is taken to be over
 SHOWN = 12                # sessions sent to the page
 FILE_TOOLS = {'Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
 SKILL_DIR = re.compile(r'[\\/]skills[\\/]([^\\/]+)[\\/]', re.I)
@@ -343,7 +348,8 @@ class Tracker:
                 if isinstance(b, dict) and not sub:
                     self.pending.pop(b.get('tool_use_id'), None)
             return
-        if sub or o.get('isMeta') or o.get('isCompactSummary') or o.get('isVisibleInTranscriptOnly'):
+        if (sub or o.get('isMeta') or o.get('isSynthetic') or o.get('isCompactSummary')
+                or o.get('isVisibleInTranscriptOnly')):
             return
         if isinstance(c, list):
             c = ' '.join(b.get('text', '') for b in c if isinstance(b, dict) and b.get('type') == 'text')
@@ -659,6 +665,7 @@ class CloudList:
             self.turns = {k: t for k, t in j.items() if self.valid(t)} if isinstance(j, dict) else {}
         except (OSError, ValueError):
             pass
+        self.restored = set(self.turns)  # turns as the feed last saw them, before this start: still to be checked
 
     @staticmethod
     def valid(t):
@@ -726,6 +733,7 @@ class CloudList:
                 out.append({'id': sid, 'title': self.titles.get(sid, ''), 'since': t['since'], 'last': t['heard']})
         for sid in [s for s in self.turns if s not in known]:
             del self.turns[sid]
+            self.restored.discard(sid)
         self.save()
         self.scan = (now, out)
         return out
@@ -734,6 +742,12 @@ class CloudList:
         """Where one cloud session's turn stands, from the time of the newest message the app noted (heard), when the
         turn's result was last written (result, a write number) and whether the app marks it unread."""
         t = self.turns.get(sid)
+        if t is not None and sid in self.restored:
+            self.restored.discard(sid)
+            # it moved on while the feed was not running: a result written meanwhile is no turn ending now, so the
+            # notes have to tell again, as for a session the feed never saw
+            if result != t['result'] or heard != t['heard'] or unread != t['unread']:
+                t = None
         if t is None:  # nothing remembered: the order of the app's own notes has to tell
             def at(j):
                 e = j.get(sid)
@@ -769,6 +783,140 @@ class CloudList:
             self.saved = state
         except OSError:
             pass
+
+
+class CloudStreams:
+    """Cloud sessions' own steps, from the desktop app's HTTP cache. While the app has a cloud session open it hears
+    from it over a stream of events (GET https://claude.ai/v1/code/sessions/cse_<id>/events/stream), and Chromium
+    keeps that stream in its cache as it comes in: a simple cache entry, Cache/Cache_Data/<hash>_0, with a header, the
+    address, then the gzipped body, and zeros after what has come so far. Each event carries one of the session's
+    messages as its transcript would have it, so a Tracker follows it as it follows a session on this machine. Only
+    what came since the app opened the stream is there."""
+    KEY = re.compile(rb'https://claude\.ai/v1/code/sessions/cse_([0-9A-Za-z]+)/events/stream')
+
+    def __init__(self, base, feed):
+        self.dir = os.path.join(base, 'Cache', 'Cache_Data') if base else None
+        self.feed, self.keys, self.files, self.trackers, self.seen, self.next = feed, {}, {}, {}, {}, 0
+
+    def poll(self, now):
+        if not self.dir:
+            return
+        if now >= self.next:
+            self.next = now + APP_EVERY
+            self.find(now)
+        for path in list(self.files):
+            self.pull(path, now)
+
+    def live(self, sid, now):
+        """Whether the app hears from this session now: its stream was written to lately (it sends a keep-alive when
+        there is nothing else)."""
+        return any(f['sid'] == sid and now - f['at'] < CLOUD_LIVE for f in self.files.values())
+
+    def find(self, now):
+        try:
+            entries = [e for e in os.scandir(self.dir) if e.name.endswith('_0')]
+        except OSError:
+            return
+        for e in entries:
+            if e.path in self.files:
+                continue
+            if self.keys.get(e.path, '') is None:  # the name comes from the address, so it is never a stream
+                continue
+            try:
+                if now - e.stat().st_mtime * 1000 > CLOUD_TURN:  # nothing came lately: no stream open there
+                    continue
+                with open(e.path, 'rb') as f:
+                    head = f.read(4096)
+            except OSError:
+                continue
+            klen = int.from_bytes(head[12:16], 'little') if len(head) >= 24 else 1 << 20
+            if head[:8] != b'\x30\x5c\x72\xa7\x1b\x6d\xfb\xfc' or len(head) < 24 + klen:  # not written yet, or not an entry
+                continue
+            m = self.KEY.search(head[24:24 + klen])
+            self.keys[e.path] = m and 'session_' + m.group(1).decode()
+            if m:
+                self.files[e.path] = {'sid': self.keys[e.path], 'pos': None, 'at': 0, 'stop': None}
+        names = {e.path for e in entries}
+        for p in [p for p in self.keys if p not in names]:
+            del self.keys[p]
+            self.files.pop(p, None)
+
+    def pull(self, path, now):
+        f = self.files[path]
+        try:
+            st = os.stat(path)
+        except OSError:
+            return
+        f['at'] = st.st_mtime * 1000
+        if f['stop'] == (st.st_size, st.st_mtime_ns):  # it ended, or could not be read: nothing new until it changes
+            return
+        if f['pos'] is not None and (f['stop'] or st.st_size < f['pos']):  # a new stream under the same address
+            f['pos'] = None
+        f['stop'] = None
+        try:
+            with open(path, 'rb') as h:
+                if f['pos'] is None:
+                    head = h.read(24)
+                    if len(head) < 24:
+                        return
+                    f.update(pos=24 + int.from_bytes(head[12:16], 'little'), z=zlib.decompressobj(16 + zlib.MAX_WBITS),
+                             buf=b'')
+                if st.st_size <= f['pos']:
+                    return
+                h.seek(f['pos'])
+                data = h.read(st.st_size - f['pos']).rstrip(b'\x00')  # the zeros: what has not come yet
+        except OSError:
+            return
+        if not data:
+            return
+        try:
+            text = f['z'].decompress(data)
+        except zlib.error:  # not a stream as it was taken to be
+            f['stop'] = (st.st_size, st.st_mtime_ns)
+            return
+        f['pos'] += len(data)
+        if f['z'].eof:  # the stream ended; what follows is the cache's own record of it
+            f['stop'] = (st.st_size, st.st_mtime_ns)
+        sid = f['sid']
+        tr = self.trackers.get(sid)
+        if tr is None:
+            tr = self.trackers[sid] = Tracker(sid, self.feed)  # born now: what came before is state, not news
+        seen = self.seen.setdefault(sid, OrderedDict())
+        parts = (f['buf'] + text).split(b'\n\n')
+        f['buf'] = parts.pop()  # an event still coming
+        for ev in parts:
+            data = b'\n'.join(ln[5:].lstrip(b' ') for ln in ev.split(b'\n') if ln.startswith(b'data:'))
+            if data:
+                try:
+                    self.event(tr, json.loads(data), seen)
+                except ValueError:
+                    continue
+
+    @staticmethod
+    def event(tr, j, seen):
+        p = j.get('payload') if isinstance(j, dict) else None
+        if not isinstance(p, dict):
+            return
+        uid = p.get('uuid')
+        if uid:  # the same message heard twice (a stream started over) counts once
+            if uid in seen:
+                return
+            seen[uid] = 1
+            if len(seen) > 4096:
+                seen.popitem(last=False)
+        t = p.get('type')
+        ts = when(p.get('timestamp') or j.get('created_at') or j.get('timestamp')) or now_ms()
+        if t in ('user', 'assistant', 'system'):
+            if t == 'assistant' and tr.ended and not p.get('parent_tool_use_id'):
+                tr.begin(ts)  # it is at work on a turn whose start was not heard
+            if not p.get('timestamp'):
+                p['timestamp'] = j.get('created_at') or j.get('timestamp')
+            tr.line(p, bool(p.get('parent_tool_use_id')))
+        elif t == 'result':  # the turn ended
+            if not tr.ended:
+                tr.finish(ts)
+        else:  # its words and long tools as they go: still at work
+            tr.last = max(tr.last, ts)
 
 
 class Hub:
@@ -807,6 +955,7 @@ def sse(event, data):
 
 def watch(feed, hub, halt):
     reg, app, cloud, trackers, sent = Registry(feed.claude), AppList(app_dir()), CloudList(app_dir()), {}, None
+    streams = CloudStreams(app_dir(), feed)
     while not halt.is_set():
         try:
             feed.load_names()
@@ -828,14 +977,26 @@ def watch(feed, hub, halt):
                 tr.poll(now)
             for sid in [s for s in trackers if s not in open_]:
                 del trackers[sid]
+            streams.poll(now)
             events, feed.events = feed.events, []
             for ev in sorted(events, key=lambda e: e['t']):
                 hub.publish('act', ev)
             views = [v for v in (t.view(now) for t in trackers.values()) if v['busy']]  # only what is running
-            for c in cloud.read(now):  # a cloud session shows while it works, as far as the app's notes tell
-                views.append({'id': c['id'], 'name': c['title'] or 'Cloud session', 'busy': True, 'cloud': True,
-                              'status': 'cloud', 'since': c['since'], 'last': c['last'], 'turn': 0, 'tool': None,
-                              'tools': 0, 'skills': [], 'loaded': []})
+            # a cloud session shows while it works: as its stream tells while the app hears from it, else as the app's
+            # notes tell
+            noted = {c['id']: c for c in cloud.read(now)}
+            for sid in set(noted) | set(streams.trackers):
+                c, tr = noted.get(sid), streams.trackers.get(sid)
+                live = tr is not None and streams.live(sid, now)
+                busy = (not tr.ended and now - tr.last < CLOUD_QUIET) if live else c is not None
+                if not busy:
+                    continue
+                v = tr.view(now) if tr else {}
+                views.append({'id': sid, 'name': cloud.titles.get(sid) or 'Cloud session', 'busy': True, 'cloud': True,
+                              'status': 'cloud', 'steps': live, 'since': tr.turn if live and tr.turn else c['since'],
+                              'last': max(tr.last if tr else 0, c['last'] if c else 0), 'turn': tr.turn if tr else 0,
+                              'tool': next(reversed(tr.pending.values())) if live and tr.pending else None,
+                              'tools': v.get('tools', 0), 'skills': v.get('skills', []), 'loaded': v.get('loaded', [])})
             views.sort(key=lambda v: v['name'].lower())  # a steady order: rows do not jump as turns come and go
             views = views[:SHOWN]
             key = json.dumps([views, source, feed.built], sort_keys=True)
