@@ -1221,6 +1221,7 @@
       st.set(k, st[k]); // one already under way ends where it is
       if (RM || dur <= 0) { st[k] = to; done(); return; }
       const w = st.tw[k] = { from: st[k], to, t0: performance.now() + delay, dur, ease, done };
+      st.full = Math.max(st.full || 0, w.t0 + dur + 250); // every frame until a little after it, across gaps between tweens
       setTimeout(() => { if (st.tw[k] === w) st.set(k, to); }, delay + dur + 300);
       st.draw();
     });
@@ -1369,10 +1370,13 @@ void main() {
     st.dropOld = () => { if (st.old) gl.deleteTexture(st.old); st.old = null; st.set('oldOn', 0); };
     const frame = now => {
       st.raf = 0;
+      const easing = Object.keys(st.tw).length > 0 || now < (st.full || 0); // read before step: a tween's last frame is drawn too
       step(now);
       if (host.hidden) return;
       const more = () => { if (!RM && !document.hidden) st.raf = requestAnimationFrame(frame); }; // keeps moving while it shows
-      if (fps && !st.live && now - st.last < 1000 / fps - 3) { more(); return; } // live: its pane is moving, so every frame
+      // the cap is for the light idling round the rim; live (its pane is moving) or opening, closing or changing (a tween
+      // under way), every frame the screen shows, or the front steps at half the rate of the glass fading round it
+      if (fps && !st.live && !easing && now - st.last < 1000 / fps - 3) { more(); return; }
       st.last = now;
       const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
       if (!w || !h) return;
