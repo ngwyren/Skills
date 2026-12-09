@@ -1514,7 +1514,7 @@ void main() {
       if (me !== token) return;
       card.classList.add('handoff'); card.classList.remove('revealing', 'entering');
       rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450)); rim.dropOld(); // the rim's glow settles
-      rim.tween('texOn', 0, 60, u => u, 110); // the copy fades in over the picture, and the picture goes once it is in
+      rim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
       setTimeout(() => { if (me === token) card.classList.remove('handoff'); }, 150);
       keepFresh(); // in case the contents changed while it came in
     }
@@ -1645,7 +1645,7 @@ void main() {
       if (me !== token) return;
       pane.classList.add('handoff'); pane.classList.remove('revealing');
       prim.tween('halo', 0, ms(120)); prim.tween('flash', 0, ms(450)); prim.dropOld(); // the rim's glow settles
-      prim.tween('texOn', 0, 60, u => u, 110); // the copy fades in over the picture, and the picture goes once it is in
+      prim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
       setTimeout(() => { if (me === token) pane.classList.remove('handoff'); }, 150);
       shown();
     }
@@ -2710,7 +2710,7 @@ void main() {
       if (me !== token) return;
       p.classList.add('handoff'); p.classList.remove('revealing');
       rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450));
-      rim.tween('texOn', 0, 60, u => u, 110); // the copy fades in over the picture, and the picture goes once it is in
+      rim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
       setTimeout(() => { if (me === token) { p.classList.remove('handoff'); rim.live = false; rim.r = 0; rim.draw(); } }, 200);
     }
     function folded(me) { // the bar is all that shows, with its rim as before
