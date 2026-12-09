@@ -1298,7 +1298,8 @@ void main() {
   if (uTexOn > 0.001 || uHalo > 0.001 || uOldOn > 0.001) { // the contents behind the front, and the frosted light where it is
     float gap, dist = behind(p, uP, gap);
     if (uTexOn > 0.001 && dist > -4.0)
-      col = contents(uTex, uTexSize, p, blurAt(max(gap, 0.0)), pullAt(gap)) * smoothstep(-2.0, 24.0, dist) * uTexOn;
+      // the pull eases out as the front ends: on a narrow pane its tail still carried the far side over by part of a pixel
+      col = contents(uTex, uTexSize, p, blurAt(max(gap, 0.0)), pullAt(gap) * (1.0 - smoothstep(0.8, 1.0, uP))) * smoothstep(-2.0, 24.0, dist) * uTexOn;
     if (uOldOn > 0.001 && dist < 4.0) { // the contents before, ahead of it, as far as they had come in, blurring as it nears
       float og, od = behind(p, uOldP, og), ahead = max(-gap, 0.0);
       float k = max(blurAt(max(og, 0.0)), pow(max(0.0, 1.0 - ahead / (0.35 * uSize.x)), 1.5));
@@ -1381,7 +1382,11 @@ void main() {
       const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
       if (!w || !h) return;
       const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
-      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+      if (c.width !== pw || c.height !== ph) {
+        // shown at exactly its own pixels: a pane sized to its text is a fraction of a pixel off whole, and stretched to it
+        // the canvas was resampled, which smeared the picture's text so it read bolder than the page's copy after it
+        c.width = pw; c.height = ph; c.style.width = pw / dpr + 'px'; c.style.height = ph / dpr + 'px';
+      }
       const t = RM ? 8 : (now - st.t0) / 1000;
       gl.viewport(0, 0, pw, ph); gl.useProgram(pr);
       gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph); gl.uniform2f(U.uTexSize, st.texW || w, st.texH || h);
