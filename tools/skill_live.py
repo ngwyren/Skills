@@ -988,10 +988,11 @@ def watch(feed, hub, halt):
             for sid in set(noted) | set(streams.trackers):
                 c, tr = noted.get(sid), streams.trackers.get(sid)
                 live = tr is not None and streams.live(sid, now)
-                busy = (not tr.ended and now - tr.last < CLOUD_QUIET) if live else c is not None
+                # a long silent step (a slow tool call) still counts while the app's notes say the turn goes on
+                busy = (not tr.ended and (now - tr.last < CLOUD_QUIET or c is not None)) if live else c is not None
                 if not busy:
                     continue
-                v = tr.view(now) if tr else {}
+                v = tr.view(now) if live else {}  # its steps are no longer followed: show none of what they took up
                 views.append({'id': sid, 'name': cloud.titles.get(sid) or 'Cloud session', 'busy': True, 'cloud': True,
                               'status': 'cloud', 'steps': live, 'since': tr.turn if live and tr.turn else c['since'],
                               'last': max(tr.last if tr else 0, c['last'] if c else 0), 'turn': tr.turn if tr else 0,

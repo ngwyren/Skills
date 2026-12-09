@@ -143,7 +143,8 @@
     font-size: 11.5px; color: var(--ink-2); } /* as tall with a tool's tag as without, so the rows below never shift */
   .doing .tool { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wash-2); color: var(--ink); font: 500 10.5px/16px var(--mono); }
   .doing .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 5px; }
+  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 4px; margin-top: 5px; }
+  /* 20px chips 24px apart, centre to centre: each still has a clear 24px target (WCAG 2.2, 2.5.8 spacing) */
   .sx .chip { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; }
   .chips .lbl { margin-right: 2px; font-size: 10.5px; color: var(--ink-3); }
   .sx-note { flex: none; padding: 8px 8px 4px; font-size: 11.5px; color: var(--ink-3); text-wrap: pretty; }
@@ -1340,6 +1341,10 @@ void main() {
     gl.bindTexture(gl.TEXTURE_2D, blank);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     st.ok = true;
+    c.addEventListener('webglcontextlost', () => { // the GPU was reset: fall back to the plain glass from here on
+      st.ok = false; st.setPicture = () => false; st.keepOld = st.dropOld = () => {};
+      cancelAnimationFrame(st.raf); st.raf = 0; onFail();
+    }, { once: true });
     st.setPicture = s => { // a picture of the contents (snapCard) for the GPU, with its smaller copies for the blur
       if (!s) return false;
       try {
@@ -1515,6 +1520,8 @@ void main() {
       rim.set('prog', 1); rim.set('texOn', 1); rim.set('halo', 1);
     }
     async function open(kind) {
+      // picked again before the first picture was ready: the card is still veiled, so this is still an opening
+      if (kind !== 'open' && glass && +getComputedStyle(card).opacity === 0) kind = 'open';
       const me = ++token, was = closing; closing = false;
       card.classList.remove('closing');
       if (RM || !rim.ok) {
@@ -1646,7 +1653,9 @@ void main() {
     }
     async function open() { // it comes, comes back as it went, or, showing, takes new contents in over the old ones
       if (!ok()) return;
-      const me = ++token, was = closing, coming = host.hidden;
+      // still veiled from an opening a moment ago that had no picture yet: this is still the opening
+      const coming = host.hidden || (!!glass && +getComputedStyle(pane).opacity === 0);
+      const me = ++token, was = closing;
       closing = false; host.hidden = false;
       const held = pane.classList.contains('revealing') && prim.texOn > .5; // what it showed a moment ago, as a picture
       pane.classList.remove('handoff'); pane.classList.add('revealing');
@@ -1781,12 +1790,17 @@ void main() {
       working.add(s.id);
       const h = hueOf.get(s.id);
       if (h && (!h.off || now - h.off < 4000)) { h.off = 0; continue; } // the same run: a short pause is not an end
-      const taken = new Set(sessions.filter(x => x !== s && x.busy && hueOf.has(x.id)).map(x => hueOf.get(x.id).k));
+      // held: by a session at work, or by one in a short pause that may yet take its colour up again
+      const held = x => { const hx = hueOf.get(x.id); return hx && (x.busy || !hx.off || now - hx.off < 4000); };
+      const taken = new Set(sessions.filter(x => x !== s && held(x)).map(x => hueOf.get(x.id).k));
       let pool = all.filter(k => !taken.has(k) && (!h || k !== h.k));
       if (!pool.length) pool = all.filter(k => !h || k !== h.k);
       hueOf.set(s.id, { k: pool[Math.floor(Math.random() * pool.length)], off: 0 });
     }
-    for (const [id, h] of hueOf) if (!working.has(id) && !h.off) h.off = now; // its run ended: the next one draws again
+    for (const [id, h] of hueOf) {
+      if (!working.has(id) && !h.off) h.off = now; // its run ended: the next one draws again
+      else if (h.off && now - h.off > 60000 && !sessions.some(x => x.id === id)) hueOf.delete(id); // gone from the list
+    }
   }
   const TINT = new Array(N).fill(RUNC); // the colour a skill shows while it runs or as an impulse reaches it: its session's
   const signals = [];
