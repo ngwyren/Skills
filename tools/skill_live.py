@@ -56,6 +56,8 @@ COMMAND = re.compile(r'<command-name>/?([^<\s]+)</command-name>')
 H_CALL = re.compile(rb'"name":"Skill","input":\{"(?:skill|command)":"([^"\\]+)"')
 H_CMD = re.compile(rb'<command-name>/?([^<\s]+)</command-name>')
 H_FILE = re.compile(rb'"(?:file_path|notebook_path)":"([^"]+)"')
+H_COMPACT = re.compile(rb'"subtype":"compact_boundary"')  # the context was summed up: what it had taken up is gone...
+H_KEPT = re.compile(rb'"attachment":\{"type":"invoked_skills"')  # ...but for the skills Claude Code loads again after it
 LOG = os.path.join(tempfile.gettempdir(), 'skill-live.log')
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never send loopback calls through a proxy
 
@@ -166,6 +168,15 @@ class Feed:
             self.names, self.built = set(), None
 
 
+def kept(o):
+    """The skills Claude Code loads into a session's context again after summing the context up (an invoked_skills
+    attachment), by name."""
+    a = o.get('attachment') if isinstance(o, dict) else None
+    if not isinstance(a, dict) or a.get('type') != 'invoked_skills' or not isinstance(a.get('skills'), list):
+        return []
+    return [s['name'] for s in a['skills'] if isinstance(s, dict) and isinstance(s.get('name'), str)]
+
+
 class Tracker:
     """One open session, followed through its transcript."""
 
@@ -177,10 +188,12 @@ class Tracker:
         self.retry = self.sub_next = 0
         self.title, self.turn, self.ended, self.last = '', 0, True, 0
         self.skills, self.pending, self.tools = [], OrderedDict(), 0
-        self.loaded, self.history = OrderedDict(), None  # skills taken up since the session began: they stay in its context
+        # skills taken up since the session began or its context was last summed up: until then they stay in its context
+        self.loaded, self.history, self.cut, self.lock = OrderedDict(), None, False, threading.Lock()
 
     def scan(self, path, end):
-        """The skills taken up in the part of a long transcript that is not read line by line (runs in a thread)."""
+        """The skills taken up in the part of a long transcript that is not read line by line (runs in a thread): those
+        since the context was last summed up in that part, and the ones Claude Code loaded again after it."""
         found = OrderedDict()
 
         def add(name, via):
@@ -200,7 +213,8 @@ class Tracker:
                     data = carry + chunk
                     cut = len(data) if pos >= end else data.rfind(b'\n') + 1
                     part, carry = data[:cut], data[cut:]
-                    hits = [(m.start(), m.group(1).decode('utf-8', 'replace'), 'Skill') for m in H_CALL.finditer(part)]
+                    hits = [(m.start(), None, 'cut') for m in H_COMPACT.finditer(part)]
+                    hits += [(m.start(), m.group(1).decode('utf-8', 'replace'), 'Skill') for m in H_CALL.finditer(part)]
                     for m in H_CMD.finditer(part):
                         name = m.group(1).decode('utf-8', 'replace')
                         if name.lower() in self.feed.names:
@@ -209,11 +223,23 @@ class Tracker:
                         d = SKILL_DIR.search(m.group(1).decode('utf-8', 'replace').replace('\\\\', '\\'))
                         if d and d.group(1).lower() in self.feed.names:
                             hits.append((m.start(), d.group(1), 'file'))
-                    for _, name, via in sorted(hits):
-                        add(name, via)
+                    for m in H_KEPT.finditer(part):
+                        s, e = part.rfind(b'\n', 0, m.start()) + 1, part.find(b'\n', m.end())
+                        try:
+                            o = json.loads(part[s:e if e >= 0 else len(part)])
+                        except ValueError:
+                            continue
+                        hits += [(m.start(), name, 'Skill') for name in kept(o)]
+                    for _, name, via in sorted(hits, key=lambda h: h[0]):
+                        if via == 'cut':
+                            found.clear()
+                        else:
+                            add(name, via)
         except OSError:
             return
-        self.history = found
+        with self.lock:
+            if not self.cut:  # the part read line by line was summed up since: none of this is in the context now
+                self.history = found
 
     def active(self):
         """Every skill the session has taken up, the earlier part of a long transcript included, oldest first."""
@@ -287,13 +313,23 @@ class Tracker:
         if t == 'custom-title' and not sub:
             self.title = o.get('customTitle') or self.title
             return
+        if t == 'attachment' and not sub:  # after the context was summed up, Claude Code loads some skills again
+            for name in kept(o):
+                self.keep(name, when(o.get('timestamp')) or now_ms())
+            return
         if t not in ('user', 'assistant', 'system'):
             return
         ts = when(o.get('timestamp')) or now_ms()
         self.last = max(self.last, ts)
         if t == 'system':
-            if not sub and o.get('subtype') == 'stop_hook_summary':  # written as a turn ends
+            if sub:
+                return
+            if o.get('subtype') == 'stop_hook_summary':  # written as a turn ends
                 self.finish(ts)
+            elif o.get('subtype') == 'compact_boundary':  # the context was summed up: what it had taken up is gone
+                with self.lock:
+                    self.loaded.clear()
+                    self.history, self.cut = None, True
             return
         m = o.get('message')
         c = m.get('content') if isinstance(m, dict) else None
@@ -366,6 +402,12 @@ class Tracker:
                 return
         self.skills.append({'key': key, 'name': skill, 'via': via, 'sub': sub, 'n': 1, 't': ts})
         self.emit({'type': 'skill', 'sid': self.sid, 'skill': skill, 'via': via, 'again': False, 't': ts})
+
+    def keep(self, name, ts):
+        """A skill Claude Code loaded again after summing the context up: still in the context, though not used anew."""
+        key = name.lower()
+        if key not in self.loaded:
+            self.loaded[key] = {'name': name, 'via': 'Skill', 'n': 1, 't': ts}
 
     def view(self, now):
         status = self.reg.get('status')
