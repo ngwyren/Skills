@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skill network</title>
+<title>Skills Network</title>
+<script>try { if (localStorage.getItem('skill-net-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* no storage: light */ }</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='.5' y='.5' width='15' height='15' rx='3.5' fill='%23ffffff' stroke='%23d0d4da'/%3E%3Cpath d='M8 8 3 4M8 8l5-3M8 8l-1 6M8 8l5 4' stroke='%23111418' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%23111418'/%3E%3C/svg%3E">
 <!-- Template for tools/build_obsidian_notes.py, which fills in the skill data and writes <vault>/Skills/skill-network.html.
      The page is in English; an opened skill's description shows in Vietnamese, from tools/skills_vi.json. -->
@@ -25,6 +26,28 @@
     --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
     --out: cubic-bezier(.2, .7, .2, 1);
+    --roll: cubic-bezier(.32, .72, 0, 1); /* starts gently and comes to rest slowly, like a sheet sliding: for what opens and shuts */
+    --ink-rgb: 17, 20, 24; /* the ink as numbers, for its see-through shades */
+    --shade-rgb: 17, 20, 24; /* shadows */
+    --glass-fx: saturate(190%) brightness(1.06); /* what glass does to what lies behind it, after the blur */
+  }
+  /* the dark theme: light and ink swapped; each session keeps its colour */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1013;
+    --ink: #eceef1;
+    --ink-2: #b3bac3;
+    --ink-3: #868e99;
+    --ink-4: #4b525b;
+    --ink-rgb: 236, 238, 241;
+    --shade-rgb: 0, 0, 0;
+    --line: rgba(236, 238, 241, .14);
+    --line-2: rgba(236, 238, 241, .08);
+    --wash: rgba(236, 238, 241, .05);
+    --wash-2: rgba(236, 238, 241, .09);
+    --surface: rgba(24, 26, 30, .96);
+    --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -6px rgba(0, 0, 0, .6);
+    --glass-fx: saturate(170%) brightness(.8);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
@@ -39,6 +62,8 @@
   button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   svg { display: block; flex: none; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sx-list, .results, .desc { scrollbar-width: none; } /* no scroll bars: they still scroll by wheel, touch or keys */
+  .sx-list::-webkit-scrollbar, .results::-webkit-scrollbar, .desc::-webkit-scrollbar { display: none; }
   .num { font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
@@ -50,22 +75,25 @@
     background: var(--bg); color: var(--ink-2); font-size: 12px; line-height: 24px; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; transition-property: background-color, border-color, color, transform; transition-duration: .15s;
     transition-timing-function: ease-out; }
-  .chip:hover { border-color: rgba(17, 20, 24, .32); color: var(--ink); }
+  .chip:hover { border-color: rgba(var(--ink-rgb), .32); color: var(--ink); }
   .chip:active { transform: scale(.97); }
-  .chip.on { background: var(--run); border-color: var(--run); color: #fff; }
+  .chip.on { background: var(--run); border-color: var(--run); color: var(--run-ink, #fff); }
   .chip.on:hover { background: color-mix(in srgb, var(--run) 84%, #000); border-color: color-mix(in srgb, var(--run) 84%, #000); }
   .chip:disabled { cursor: default; border-style: dashed; color: var(--ink-3); transform: none; }
 
   /* the Claude sessions on this machine, each working one in its own colour; it folds to its title bar */
-  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; } /* folded: 40px, as tall as search */
+  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; /* folded: 40px, as tall as search */
+    display: flex; flex-direction: column; max-height: calc(100dvh - 40px); /* open, as long as its list, to the window's foot at most */
+    transition-property: border-radius, corner-shape; transition-duration: .52s; transition-timing-function: var(--roll); }
   /* liquid glass, as Apple draws it: a clear pane that blurs and brightens what is behind it, a thin bright rim that
-     catches the light at the top and fades along the sides, a soft shadow, and a faint glint that follows the pointer */
+     catches the light at the top and fades along the sides, a soft shadow, and a faint still sheen near the top left.
+     No outline round the outside: the rim is the glass's only edge */
   .glass { isolation: isolate; border-color: transparent;
     background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
-    -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.06); backdrop-filter: blur(18px) saturate(190%) brightness(1.06);
+    -webkit-backdrop-filter: blur(18px) var(--glass-fx); backdrop-filter: blur(18px) var(--glass-fx);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .5),
-      inset 0 0 14px rgba(255, 255, 255, .45), inset 0 -6px 12px -8px rgba(17, 20, 24, .10),
-      0 0 0 .5px rgba(17, 20, 24, .08), 0 8px 28px -6px rgba(17, 20, 24, .12); }
+      inset 0 0 14px rgba(255, 255, 255, .45), inset 0 -6px 12px -8px rgba(var(--shade-rgb), .10),
+      0 8px 28px -6px rgba(var(--shade-rgb), .12); }
   .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
     background: radial-gradient(180px circle at var(--gx, 20%) var(--gy, 0%), rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 70%); }
   .glass::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; /* the rim */
@@ -74,7 +102,7 @@
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
   .glass .sx-fold { border-radius: 11px; } /* the panel's radius less its padding and rim */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--surface); } }
-  .sx-head { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 1px 0 8px; }
+  .sx-head { display: flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 1px 0 8px; }
   .sx-head h2 { font-size: 12px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
   .badge { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px;
     background: var(--wash-2); color: var(--ink-2); font-size: 10.5px; font-weight: 600; }
@@ -83,14 +111,19 @@
   .feed.on { color: var(--ink-2); }
   .feed.on i { background: var(--ink); border-color: var(--ink); }
   .sx-fold { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0;
-    border-radius: 7px; background: none; color: var(--ink-3); transition-property: background-color, color; transition-duration: .15s;
+    border-radius: 7px; background: none; color: var(--ink-3); transition-property: color; transition-duration: .15s;
     transition-timing-function: ease-out; }
   .sx-fold::before { content: ""; position: absolute; inset: -4px; } /* a hand-sized target */
-  .sx-fold:hover { background: var(--wash-2); color: var(--ink); }
-  .sessions.folded .sx-fold svg { transform: rotate(180deg); }
-  .sx-body { margin-top: 4px; border-top: 1px solid var(--line-2); }
-  .sx-list { list-style: none; margin: 0; padding: 0; max-height: 44vh; overflow: auto; scrollbar-width: thin;
-    scrollbar-color: rgba(17, 20, 24, .2) transparent; }
+  .sx-fold:hover { color: var(--ink); } /* only the arrow brightens, with no grey circle behind it */
+  .sx-fold svg { transition: transform .52s var(--roll); }
+  .sessions.folded .sx-fold svg { transform: rotate(180deg); transition-duration: .38s; }
+  /* folded, the panel is a pill like the search bar, with round ends, and its button a circle round the same centre as
+     the end it sits in (the button's 14px radius, the panel's padding and rim, 20px in all). 20px is half its height, so
+     its corners turn smoothly between the two as it folds and opens, a little quicker shutting than opening */
+  .sessions.folded { border-radius: 20px; corner-shape: round; transition-duration: .38s; }
+  .sessions.folded .sx-fold { border-radius: 50%; corner-shape: round; }
+  .sx-body { display: flex; flex-direction: column; min-height: 0; margin-top: 4px; border-top: 1px solid var(--line-2); }
+  .sx-list { flex: 0 1 auto; min-height: 0; list-style: none; margin: 0; padding: 0; overflow: auto; } /* scrolls only past the window's foot */
   .sx { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 8px; }
   .sx + .sx { border-top: 1px solid var(--line-2); }
   .sx .dot { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
@@ -106,27 +139,34 @@
   .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 5px; }
   .sx .chip { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; }
   .chips .lbl { margin-right: 2px; font-size: 10.5px; color: var(--ink-3); }
-  .sx-note { padding: 8px 8px 4px; font-size: 11.5px; color: var(--ink-3); text-wrap: pretty; }
+  .sx-note { flex: none; padding: 8px 8px 4px; font-size: 11.5px; color: var(--ink-3); text-wrap: pretty; }
   .sx-note:empty { display: none; }
   .sx-note a { color: var(--ink); }
   .cmd { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 8px 8px 8px 10px; border-radius: 8px; background: var(--wash); }
   .cmd code { flex: 1; min-width: 0; font: 11px/1.55 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
   .copy { flex: none; height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg);
     color: var(--ink-2); font-size: 11.5px; }
-  .copy:hover { color: var(--ink); border-color: rgba(17, 20, 24, .32); }
+  .copy:hover { color: var(--ink); border-color: rgba(var(--ink-rgb), .32); }
 
   /* search: skills by name or by words in their description, and groups */
-  .search { right: 20px; top: 20px; width: 272px; }
+  .search { right: 68px; top: 20px; width: 272px; } /* the theme switch sits to its right, at the corner */
   .field { position: relative; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border-radius: 999px;
     border: 1px solid transparent; color: var(--ink-2); cursor: text; } /* glass, like the sessions panel */
-  .field:focus-within::after { background: linear-gradient(135deg, rgba(17, 20, 24, .28), rgba(17, 20, 24, .12)); } /* its rim darkens */
+  /* focused, its rim darkens: an ink ring fades in as the bright one fades out */
+  .field::after { transition: opacity .32s var(--roll); }
+  .field:focus-within::after { opacity: 0; }
+  .field-ring { position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+    background: linear-gradient(135deg, rgba(var(--ink-rgb), .28), rgba(var(--ink-rgb), .12)); transition: opacity .32s var(--roll);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .field:focus-within .field-ring { opacity: 1; }
   .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
   .field input::placeholder { color: var(--ink-2); }
   .results { position: relative; list-style: none; margin: 6px 0 0; padding: 4px; max-height: min(340px, 60vh); overflow: auto;
     border-radius: 18px; border: 1px solid transparent; --glass-blur: 10px; } /* glass, a little more frosted for reading */
   .results.glass { background: linear-gradient(180deg, rgba(255, 255, 255, .52), rgba(255, 255, 255, .36)); }
   .results li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
-  .results li[aria-selected="true"] { background: rgba(17, 20, 24, .07); }
+  .results li[aria-selected="true"] { background: rgba(var(--ink-rgb), .07); }
   .results .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
   .results li.on .n::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
     background: var(--run); }
@@ -141,7 +181,7 @@
   .focus span { color: var(--ink-3); }
   .focus button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
     background: none; color: var(--ink-2); }
-  .focus button:hover { background: rgba(17, 20, 24, .08); color: var(--ink); }
+  .focus button:hover { background: var(--wash-2); color: var(--ink); }
   .focus button:focus-visible { outline-offset: -3px; }
 
 
@@ -149,44 +189,40 @@
   .card, .tip { will-change: transform; }
   .card { left: 0; top: 0; width: 324px; padding: 14px 16px 16px; border-radius: 16px; box-shadow: var(--lift); outline: none;
     transition: opacity .15s; }
-  .card.enter { animation: card-in .22s var(--out); }
-  @keyframes card-in { from { opacity: 0; translate: 0 6px; } }
   /* the opened skill's card is glass lit from within by its colour: the colour of the session using it, or ink when
-     none is. The light gathers at the lower edge and along the side towards the dot, a hairline rim takes the colour, and
-     as the card opens a band of that light sweeps across it from the dot's side */
+     none is. The light gathers at the lower edge and along the side towards the dot, and a hairline rim takes the colour */
   .card.glass { --tone: 17, 20, 24; --glass-blur: 8px; border-radius: 22px; overflow: hidden;
     background: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .30)); transition: opacity .15s, box-shadow .4s; }
-  .card.glass { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(17, 20, 24, .08),
+  .card.glass { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
     0 16px 34px -18px rgba(var(--tone), .45), 0 8px 28px -10px rgba(17, 20, 24, .14); }
-  .card .rimgl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+  /* the moving light in a glass pane's rim (makeRim, in the script), under the pane's contents */
+  .rimgl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
   /* where WebGL is missing, a still glow stands in for the moving light */
-  .card.nogl .rimgl { display: none; }
+  .nogl > .rimgl { display: none; }
   .card.nogl::after { background: linear-gradient(200deg, rgba(var(--tone), 0) 30%, rgba(var(--tone), .6) 75%, rgba(var(--tone), .95)); }
   .card.nogl { box-shadow: inset 0 -12px 22px -14px rgba(var(--tone), .75), inset 0 1px 0 rgba(255, 255, 255, .95),
-    0 0 0 .5px rgba(17, 20, 24, .08), 0 8px 28px -10px rgba(17, 20, 24, .14); }
-  .card .sweep { position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; z-index: -1; pointer-events: none; opacity: 0;
-    background: linear-gradient(90deg, rgba(var(--tone), 0), rgba(var(--tone), .28) 40%, rgba(255, 255, 255, .7) 52%, rgba(var(--tone), .22) 64%, rgba(var(--tone), 0));
-    filter: blur(10px); }
-  .card.enter .sweep { animation: sweep .95s cubic-bezier(.5, .05, .25, 1) .08s; }
-  .card.from-right.enter .sweep { animation-name: sweep-back; }
-  @keyframes sweep { 0% { opacity: 1; transform: translateX(-110%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(210%); } }
-  @keyframes sweep-back { 0% { opacity: 1; transform: translateX(210%); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(-110%); } }
+    0 8px 28px -10px rgba(17, 20, 24, .14); }
+  /* while the card comes or goes, the GPU draws a picture of its contents coming into focus or going out of it (see the
+     wave below); the page's own copy waits unseen until the picture is sharp, then takes over */
+  .card.revealing > :not(.rimgl):not(.card-head), .card.revealing > .card-head > :not(.x) { opacity: 0; }
+  .card.handoff > :not(.rimgl), .card.handoff > .card-head > * { transition: opacity .1s linear; }
+  .card.entering .x { opacity: 0; transition-duration: 0s; } /* not in the picture: it fades in after the contents */
+  .card.closing .x { opacity: 0; } /* and out first */
   .lead { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
   .lead path { fill: none; stroke: rgb(var(--tone, 17, 20, 24)); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round;
     stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke .4s; }
-  .lead.draw path { animation: lead-draw .3s cubic-bezier(.23, 1, .32, 1) both; }
+  .lead.draw path { animation: lead-draw .39s cubic-bezier(.23, 1, .32, 1) both; }
   @keyframes lead-draw { from { stroke-dashoffset: 1; } }
-  .card.glass.enter { animation: none; } /* the glass card opens with the wave below instead */
-  .sparks { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
-  .lead.back path { animation: lead-back .16s cubic-bezier(.23, 1, .32, 1) both; }
+  .lead.back path { animation: lead-back .21s cubic-bezier(.23, 1, .32, 1) .32s both; } /* drawn in as the card goes */
   @keyframes lead-back { to { stroke-dashoffset: 1; } }
-  @media (prefers-reduced-motion: reduce) { .card.enter, .card.enter .sweep, .lead.draw path, .lead.back path { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .lead.draw path, .lead.back path { animation: none; } }
   .card-head { display: flex; align-items: flex-start; gap: 10px; }
   .card-head > div { flex: 1; min-width: 0; }
   .card h3 { font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
   .card .sub { margin-top: 2px; font-size: 12px; color: var(--ink-3); }
   .x { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0; border: 0;
-    border-radius: 50%; background: none; color: var(--ink-3); transition-property: background-color, color; transition-duration: .15s; }
+    border-radius: 50%; background: none; color: var(--ink-3); transition-property: background-color, color, opacity;
+    transition-duration: .15s, .15s, .22s; }
   .x:hover { background: var(--wash-2); color: var(--ink); }
   .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
   .state i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-4); }
@@ -197,7 +233,7 @@
   .desc.open { display: block; max-height: 34vh; overflow: auto; }
   .links { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
   .link { padding: 4px 0; border: 0; background: none; font-size: 12px; color: var(--ink-2); text-decoration: underline;
-    text-decoration-color: rgba(17, 20, 24, .25); text-underline-offset: 3px; }
+    text-decoration-color: rgba(var(--ink-rgb), .25); text-underline-offset: 3px; }
   .link:hover { color: var(--ink); text-decoration-color: currentColor; }
   .muted { font-size: 12px; color: var(--ink-3); }
   .rel { margin-top: 14px; }
@@ -208,34 +244,78 @@
     border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 12.5px; font-weight: 500; text-decoration: none;
     white-space: nowrap; transition-property: background-color, border-color, transform; transition-duration: .15s;
     transition-timing-function: ease-out; }
-  .btn:hover { border-color: rgba(17, 20, 24, .32); }
+  .btn:hover { border-color: rgba(var(--ink-rgb), .32); }
   .btn:active { transform: scale(.97); }
-  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .btn.primary:hover { background: #2b313a; border-color: #2b313a; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); border-color: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
   .btn.trail { padding-right: 12px; }
 
-  .tip { left: 0; top: 0; padding: 5px 10px; border-radius: 10px; border: 1px solid transparent; color: var(--ink); font-size: 12px;
-    white-space: nowrap; pointer-events: none; }
+  .tip { left: 0; top: 0; pointer-events: none; }
+  /* the tip's pane pops up out of the dot below it, so it grows from its foot */
+  .tip-in { position: relative; padding: 5px 10px; border-radius: 10px; border: 1px solid transparent; color: var(--ink);
+    font-size: 12px; white-space: nowrap; transform-origin: 50% 100%; }
   .tip small { margin-left: 7px; color: var(--ink-3); font-size: 11px; }
   .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-3); font-size: 12.5px; }
 
+  /* the theme switch, beside the search bar: light, or dark with light and ink swapped; the new theme opens out from the
+     button in a circle */
+  .theme { right: 20px; top: 20px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border-radius: 50%; border: 1px solid transparent; color: var(--ink-2); transition-property: color, transform;
+    transition-duration: .15s; transition-timing-function: ease-out; }
+  .theme:hover { color: var(--ink); }
+  .theme:active { transform: scale(.96); }
+  .theme svg { transition: transform .5s var(--out); }
+  :root[data-theme="dark"] .theme svg { transform: rotate(180deg); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+  /* glass in the dark: a smoked pane whose rim and glint catch the light without glaring */
+  :root[data-theme="dark"] .glass { background: linear-gradient(180deg, rgba(44, 48, 55, .40), rgba(24, 26, 31, .30));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(255, 255, 255, .05),
+      inset 0 0 14px rgba(255, 255, 255, .04), inset 0 -6px 12px -8px rgba(0, 0, 0, .4),
+      0 8px 28px -6px rgba(0, 0, 0, .55); }
+  :root[data-theme="dark"] .glass::before { background: radial-gradient(180px circle at var(--gx, 20%) var(--gy, 0%), rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 70%); }
+  :root[data-theme="dark"] .glass::after { background: linear-gradient(160deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .17) 35%, rgba(255, 255, 255, .08) 65%, rgba(255, 255, 255, .28)); }
+  :root[data-theme="dark"] .field-ring { background: linear-gradient(135deg, rgba(var(--ink-rgb), .5), rgba(var(--ink-rgb), .2)); }
+  :root[data-theme="dark"] .results.glass { background: linear-gradient(180deg, rgba(30, 33, 38, .74), rgba(22, 24, 28, .64)); }
+  :root[data-theme="dark"] .card.glass { background: linear-gradient(180deg, rgba(34, 37, 43, .64), rgba(20, 22, 26, .52));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18),
+      0 16px 34px -18px rgba(var(--tone), .5), 0 8px 28px -10px rgba(0, 0, 0, .6); }
+  :root[data-theme="dark"] .card.nogl { box-shadow: inset 0 -12px 22px -14px rgba(var(--tone), .75), inset 0 1px 0 rgba(255, 255, 255, .14),
+    0 8px 28px -10px rgba(0, 0, 0, .6); }
+  :root[data-theme="dark"] .card.nogl::after { background: linear-gradient(200deg, rgba(var(--tone), 0) 30%, rgba(var(--tone), .6) 75%, rgba(var(--tone), .95)); }
+  @media (prefers-reduced-motion: reduce) { .theme svg, .sessions, .sx-fold svg, .field::after, .field-ring { transition: none; } }
+  .instant, .instant * { transition: none !important; } /* set for a moment, to put something in place without moving it */
+  /* corners that bend in gradually, as on an iPhone: the curve tightens from nothing instead of jumping to a circle's, as a
+     curvature-continuous fillet does where a plain one is a quarter circle. Where the browser draws them; such a corner needs
+     about half again the radius to look as round. Pills keep their round ends. */
+  @supports (corner-shape: squircle) {
+    .sessions { border-radius: 24px; }
+    .card.glass { border-radius: 33px; }
+    .results { border-radius: 27px; }
+    .tip-in { border-radius: 15px; }
+    .glass .sx-fold { border-radius: 19px; } /* the panel's radius less its padding and rim */
+    .sessions, .card.glass, .results, .tip-in, .glass .sx-fold { corner-shape: squircle; }
+    .glass::before, .glass::after, .rimgl { corner-shape: inherit; }
+  }
+
+  @media (max-width: 900px) { .focus { top: auto; bottom: 20px; } } /* the top row has no room for it between the panel and the search */
   @media (max-width: 760px) {
-    .search { left: 12px; right: 12px; top: 12px; width: auto; }
-    .sessions { left: 12px; right: 12px; top: 62px; width: auto; }
-    .sx-list { max-height: 22vh; }
-    .focus { top: auto; bottom: 20px; }
+    .theme { right: 12px; top: 12px; }
+    .search { left: 12px; right: 60px; top: 12px; width: auto; }
+    .sessions { left: 12px; right: 12px; top: 62px; width: auto; max-height: calc(100dvh - 74px); }
+    .sx-list { max-height: 22vh; } /* on a phone it spans the screen, so it leaves the network room below it */
     .card { width: min(324px, calc(100vw - 24px)); }
   }
-  @media (max-height: 600px) { .sx-list { max-height: 30vh; } }
 </style>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
   aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each time a Claude session starts working it draws a colour at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
-<h1 class="sr-only">Skill network</h1>
+<h1 class="sr-only">Skills Network</h1>
 
 <section class="ui panel glass sessions" id="sessions" aria-labelledby="sxTitle">
+  <canvas class="rimgl" aria-hidden="true"></canvas>
   <div class="sx-head">
     <h2 id="sxTitle">Claude sessions</h2>
     <span class="badge num" id="sxCount" hidden></span>
@@ -250,9 +330,11 @@
 
 <div class="ui search">
   <label class="field glass">
+    <canvas class="rimgl" aria-hidden="true"></canvas>
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.6 10.6 3.4 3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list"
       autocomplete="off" spellcheck="false" placeholder="Search skills or groups" aria-label="Search skills or groups">
+    <span class="field-ring" aria-hidden="true"></span>
   </label>
   <ul class="results glass" id="results" role="listbox" aria-label="Matches" hidden></ul>
 </div>
@@ -263,10 +345,10 @@
 </div>
 
 
-<canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
+<button class="ui glass theme" id="themeBtn" type="button" aria-pressed="false" aria-label="Dark theme" title="Dark theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 0 0 12.5z" fill="currentColor"/></svg></button>
 <svg class="lead" id="lead" hidden aria-hidden="true"><path id="leadPath" pathLength="1"/></svg>
 <div class="ui panel glass card" id="card" hidden role="dialog" aria-labelledby="cName" tabindex="-1">
-  <canvas class="rimgl" id="rimgl" aria-hidden="true"></canvas><span class="sweep" aria-hidden="true"></span>
+  <canvas class="rimgl" id="rimgl" aria-hidden="true"></canvas>
   <div class="card-head">
     <div><h3 id="cName"></h3><p class="sub" id="cSub"></p></div>
     <button class="x" id="cClose" type="button" aria-label="Close" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
@@ -280,7 +362,7 @@
     <a class="btn trail" id="cFile" target="_blank" rel="noopener">SKILL.md<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2h5v5M8 2 2 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </div>
-<div class="ui glass tip" id="tip" hidden><b id="tipName"></b><small id="tipGroup"></small></div>
+<div class="ui tip" id="tip" hidden><div class="tip-in glass" id="tipIn"><b id="tipName"></b><small id="tipGroup"></small></div></div>
 <div class="ui status" id="status">Building the network…</div>
 <noscript><p class="ui status">This page needs JavaScript.</p></noscript>
 
@@ -311,10 +393,24 @@
   const bySize = [...gSize.keys()].sort((a, b) => gSize[b] - gSize[a]);
   const glabel = k => groups[k].label || groups[k].name; // the page's English name; the Obsidian notes keep their own
   const plural = n => `${fmt(n)} ${n === 1 ? 'skill' : 'skills'}`;
-  const MONO = '17,20,24'; // the ink, for what the pointer lights up
-  const RUNC = MONO; // what runs, where no session's colour is known
-  const GREY = '150,157,167'; // everything that is not running
-  const mix = (a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
+  // The colours that change with the theme. The dark theme swaps light and ink; each session keeps its colour.
+  let DARK = document.documentElement.dataset.theme === 'dark';
+  let MONO, RUNC, GREY, BG, NAME_C, GROUP_C, COUNT_C, FAR_C, HOT_C;
+  function palette() {
+    MONO = DARK ? '236,238,241' : '17,20,24'; // the ink, for what the pointer lights up
+    RUNC = MONO; // what runs, where no session's colour is known
+    GREY = DARK ? '116,124,135' : '150,157,167'; // everything that is not running
+    BG = DARK ? '14,16,19' : '255,255,255';
+    NAME_C = DARK ? '163,170,180' : '96,103,114'; GROUP_C = DARK ? '186,192,201' : '74,82,94'; // names, group names
+    COUNT_C = DARK ? '130,138,149' : '120,127,138'; FAR_C = DARK ? '146,154,165' : '110,117,128'; // counts, names flown in
+    HOT_C = `rgba(${NAME_C},.75)`; // the links of the skill picked
+  }
+  palette();
+  const lum = c => c.split(',').reduce((s, v, k) => { v /= 255; return s + [.2126, .7152, .0722][k] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
+  function setRun(el, c) { // a colour something runs in, with the text that reads on it
+    el.style.setProperty('--run', `rgb(${c})`); el.style.setProperty('--run-ink', lum(c) > .4 ? '#111418' : '#fff');
+  }
+  const mix =(a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
   const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
     encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
   const fileUri = i => D.repo + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
@@ -539,7 +635,7 @@
   function paintSky() {
     const g = sky.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = `rgb(${BG})`; g.fillRect(0, 0, W, H);
   }
   function measureCard() { if (!card.hidden) { cardW = card.offsetWidth; cardH = card.offsetHeight; } }
 
@@ -638,7 +734,7 @@
   function draw(now) {
     setView();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height); // an opaque canvas: nothing under it to blend
+    ctx.fillStyle = `rgb(${BG})`; ctx.fillRect(0, 0, cv.width, cv.height); // an opaque canvas: nothing under it to blend
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     for (let i = 0; i < N; i++) {
       if (proj(X[i], Y[i], Z[i], P4)) { PX[i] = P4[0]; PY[i] = P4[1]; PS[i] = P4[2]; PF[i] = P4[3]; PV[i] = nearFade(FL / P4[2]); }
@@ -646,9 +742,10 @@
     }
     drawLinks();
     drawThreads();
+    drawFlows(now);
+    drawImpulses(now); // under the dots, so the light comes out of one and sinks into the other
     drawBirths();
     drawSomas();
-    drawImpulses(now);
     drawSignals(now);
     drawLabels();
     if (ptr && !drag && !pinch) hover(ptr[0], ptr[1]); // the network turns under a still pointer
@@ -658,11 +755,17 @@
   // no new objects per frame: each link gets a slot (a depth step, near or across groups), then each slot is one stroke
   const SLOT = new Int16Array(L), LQX = new Float32Array(L), LQY = new Float32Array(L), DIM = 2 * BANDS, HOT = DIM + 1;
   const BAND_W = [], BAND_C = [[], []];
-  for (let f = 0; f < BANDS; f++) {
-    const t = (f + .5) / BANDS; BAND_W.push(.55 + .7 * t);
-    for (const fo of [0, 1]) { const al = (.16 + .4 * t * t) * (fo ? .85 : 1); BAND_C[fo].push(`rgba(${GREY},${al.toFixed(3)})`, `rgba(${GREY},${(al * .75).toFixed(3)})`); }
+  let DIM_C = '', DOT_C = [];
+  function shades() { // the greys of the lines and the dots at each depth, in the theme's grey
+    BAND_W.length = BAND_C[0].length = BAND_C[1].length = 0;
+    for (let f = 0; f < BANDS; f++) {
+      const t = (f + .5) / BANDS; BAND_W.push(.55 + .7 * t);
+      for (const fo of [0, 1]) { const al = (.16 + .4 * t * t) * (fo ? .85 : 1); BAND_C[fo].push(`rgba(${GREY},${al.toFixed(3)})`, `rgba(${GREY},${(al * .75).toFixed(3)})`); }
+    }
+    DIM_C = `rgba(${GREY},.12)`;
+    DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
   }
-  const DIM_C = `rgba(${GREY},.12)`;
+  shades();
   function strokeSlot(slot) {
     ctx.beginPath();
     let any = false;
@@ -673,7 +776,7 @@
     }
     if (any) ctx.stroke();
   }
-  function drawLinks() { // the wiring between related skills: grey, since nothing the sessions do runs along it
+  function drawLinks() { // the wiring between related skills, in grey; drawFlows() lights the lines of a skill in use
     const focus = focusOn(), used = new Uint8Array(HOT + 1);
     for (let k = 0; k < L; k++) {
       SLOT[k] = -1;
@@ -697,7 +800,7 @@
       if (used[f]) { ctx.strokeStyle = cols[2 * f]; strokeSlot(f); }
       if (used[f + BANDS]) { ctx.strokeStyle = cols[2 * f + 1]; strokeSlot(f + BANDS); }
     }
-    if (used[HOT]) { ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(96,103,114,.75)'; strokeSlot(HOT); }
+    if (used[HOT]) { ctx.lineWidth = 1.2; ctx.strokeStyle = HOT_C; strokeSlot(HOT); }
   }
   const TQ = new Float64Array(3);
   function threadCtl(a, b, o) { // the bend of the arc from skill a to skill b: away from the middle of the network
@@ -721,7 +824,85 @@
       ctx.beginPath(); ctx.moveTo(PX[a], PY[a]); ctx.quadraticCurveTo(P4[0], P4[1], PX[b], PY[b]); ctx.stroke();
     }
   }
-  const DOT_C = Array.from({ length: SB }, (_, f) => `rgba(${GREY},${(.42 + .58 * (f + .5) / SB).toFixed(3)})`);
+  // Light running along what a working session uses, as it runs along the cables on gob.uixninja.com (rebuilt from
+  // watching them, not from their code). Every line from a skill in use to a skill close to it, and every arc of the
+  // session's path, is lit faintly in the session's colour. Every so often a packet of light runs out along it from the
+  // skill in use: a bright head with a tail that fades behind it. Each line keeps its own pace and its own pause between
+  // packets, so they never march in step, and a longer line takes longer. Nothing idle carries any.
+  const frac = x => x - Math.floor(x);
+  const lineRand = (k, s) => frac(Math.sin(k * 12.9898 + s * 78.233) * 43758.5453); // a line's own numbers, the same every frame
+  const QP = new Float64Array(2), HEADS = new Map(); // a colour -> its packets' heads: white-hot on the dark, deeper on white
+  const headOf = c => { let v = HEADS.get(c); if (!v) HEADS.set(c, v = [mix(c, '255,255,255', .62), mix(c, '0,0,0', .28)]); return v; };
+  function qpt(x0, y0, qx, qy, x1, y1, t, o) { // the point at t on the curve a line is drawn as
+    const u = 1 - t; o[0] = u * u * x0 + 2 * u * t * qx + t * t * x1; o[1] = u * u * y0 + 2 * u * t * qy + t * t * y1;
+  }
+  function packet(x0, y0, qx, qy, x1, y1, head, tail, c, al, strong) { // one packet; its head goes from 0 to 1, then sinks in
+    const h = Math.min(head, 1), e = Math.max(0, head - tail);
+    if (h <= e || al < .02) return;
+    qpt(x0, y0, qx, qy, x1, y1, h, QP); const hx = QP[0], hy = QP[1];
+    qpt(x0, y0, qx, qy, x1, y1, e, QP);
+    const g = ctx.createLinearGradient(hx, hy, QP[0], QP[1]), a = al * (strong ? 1 : .8);
+    g.addColorStop(0, `rgba(${c},${a.toFixed(3)})`); g.addColorStop(.3, `rgba(${c},${(a * .42).toFixed(3)})`);
+    g.addColorStop(.65, `rgba(${c},${(a * .12).toFixed(3)})`); g.addColorStop(1, `rgba(${c},0)`);
+    ctx.beginPath(); ctx.moveTo(hx, hy);
+    for (let q = 1; q <= 6; q++) { qpt(x0, y0, qx, qy, x1, y1, h + (e - h) * q / 6, QP); ctx.lineTo(QP[0], QP[1]); }
+    ctx.strokeStyle = g; ctx.lineWidth = strong ? 1.7 : 1.35; ctx.stroke();
+    if (head > 1) return;
+    const env = al * clamp(head / .08, 0, 1) * clamp((1 - head) / .1, 0, 1); // the head comes out of one dot and into the other
+    if (env < .02) return;
+    const hc = headOf(c);
+    if (DARK) { // a soft glow round it, added to the dark
+      ctx.fillStyle = `rgba(${c},${(.28 * env).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(hx, hy, strong ? 4.4 : 3.4, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = `rgba(${DARK ? hc[0] : hc[1]},${env.toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(hx, hy, strong ? 2.1 : 1.6, 0, TAU); ctx.fill();
+  }
+  function arrive(j, c, amt) { // light coming down a line lights skill j up in its colour for a moment
+    if (!RUN[j] && ACT[j] < .02 && FRESH[j] < .01) TINT[j] = c; // a skill being born stays in ink
+    SPK[j] = Math.min(1, SPK[j] + amt);
+  }
+  const ARRIVED = new Map(); // each line's count of packets that have reached its far end
+  function flow(id, len, x0, y0, qx, qy, x1, y1, c, al, now, to) { // the packets on one line, out from (x0, y0) to skill `to`
+    const r1 = lineRand(id, 1), r2 = lineRand(id, 2), r3 = lineRand(id, 3);
+    const run = clamp(len * 12, 750, 2400) * (.8 + .45 * r1), cycle = run * (1.55 + 1.35 * r2), tail = .26 + .12 * r1;
+    const t = now + r3 * cycle, head = (t % cycle) / run;
+    if (head < 1 + tail) packet(x0, y0, qx, qy, x1, y1, head, tail, c, al, false);
+    // as a packet's head reaches the skill at the far end, the skill flashes in the packet's colour (a line just lit, or
+    // frames that come late, don't set off a flash for a packet that arrived a while ago)
+    const n = Math.floor((t - run) / cycle), was = ARRIVED.get(id), since = t - run - n * cycle;
+    ARRIVED.set(id, n);
+    if (was !== undefined && n > was && since < 250) arrive(to, c, .8 * Math.min(1, al));
+  }
+  function drawFlows(now) {
+    let any = false;
+    for (let i = 0; i < N && !any; i++) any = ACT[i] > .02;
+    if (!any) return;
+    const moving = live && !RM; // with the turn stopped (or no motion wanted) the lines stay lit, and still
+    ctx.lineCap = 'round'; if (DARK) ctx.globalCompositeOperation = 'lighter'; // light adds to the dark
+    for (let i = 0; i < N; i++) {
+      const on = ACT[i];
+      if (on < .02 || !PS[i]) continue;
+      const c = TINT[i];
+      for (const [j, k] of adj[i]) {
+        if (SLOT[k] < 0 || !PS[j]) continue; // the line is not drawn this frame
+        const al = on * Math.min(PV[i], PV[j]) * (isOn(i) || isOn(j) ? 1 : .3);
+        if (al < .03) continue;
+        const x0 = PX[i], y0 = PY[i], x1 = PX[j], y1 = PY[j], qx = LQX[k], qy = LQY[k];
+        ctx.strokeStyle = `rgba(${c},${((DARK ? .3 : .38) * al).toFixed(3)})`; ctx.lineWidth = 1.05;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(qx, qy, x1, y1); ctx.stroke();
+        if (moving) flow(2 * k + (links[k][0] === i ? 0 : 1), LEN[k], x0, y0, qx, qy, x1, y1, c, al, now, j);
+      }
+    }
+    if (moving) for (const th of threads.values()) { // and along the session's path, from each skill to the next it took up
+      const a = th.a, b = th.b, al = Math.min(ACT[a], ACT[b]) * Math.min(PV[a], PV[b]);
+      if (al < .03 || !PS[a] || !PS[b]) continue;
+      threadCtl(a, b, TQ);
+      if (!proj(TQ[0], TQ[1], TQ[2], P4)) continue;
+      flow(1e5 + a * 997 + b, Math.hypot(X[b] - X[a], Y[b] - Y[a], Z[b] - Z[a]), PX[a], PY[a], P4[0], P4[1], PX[b], PY[b], th.c, al, now, b);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
   function drawSomas() { // crisp dots: grey where nothing runs, its session's colour while one uses the skill, ink when picked and no session uses it
     const focus = focusOn(), core = [new Path2D(), new Path2D(), new Path2D()];
     for (let f = core.length; f < SB; f++) core.push(new Path2D());
@@ -765,30 +946,21 @@
     }
     ctx.globalAlpha = 1;
   }
-  const IP = new Float64Array(3);
-  function drawImpulses(now) { // a dot running along a link, with a short stroke of the link behind it, in the session's colour
-    ctx.lineCap = 'round';
+  const IP = new Float64Array(3), IMP_TAIL = .3;
+  function drawImpulses(now) { // each step's impulse: a brighter packet of the same light, from a skill in use to one close to it
+    if (!impulses.length) return;
+    ctx.lineCap = 'round'; if (DARK) ctx.globalCompositeOperation = 'lighter';
     for (const m of impulses) {
-      const u = (now - m.t0) / m.dur;
-      if (u <= 0 || u >= 1) continue;
-      const back = links[m.k][0] !== m.from, at = t => (back ? 1 - t : t);
-      const al = Math.min(PV[m.from] || 0, PV[m.to] || 0) * (isOn(m.from) || isOn(m.to) ? 1 : .3);
+      const u = (now - m.t0) / m.dur, k = m.k;
+      if (u <= 0 || u >= 1 + IMP_TAIL || SLOT[k] < 0 || !PS[m.from] || !PS[m.to]) continue;
+      const al = Math.min(PV[m.from], PV[m.to]) * (isOn(m.from) || isOn(m.to) ? 1 : .3);
       if (al < .05) continue;
-      ctx.beginPath();
-      let ok = true;
-      for (let q = 0; q <= 5; q++) {
-        linkPt(m.k, at(Math.max(0, u - .16 * (1 - q / 5))), IP);
-        if (!proj(IP[0], IP[1], IP[2], P4)) { ok = false; break; }
-        if (q) ctx.lineTo(P4[0], P4[1]); else ctx.moveTo(P4[0], P4[1]);
-      }
-      if (!ok) continue;
-      ctx.strokeStyle = `rgba(${m.c},${(.5 * al).toFixed(3)})`; ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.globalAlpha = al; ctx.fillStyle = `rgb(${m.c})`;
-      ctx.beginPath(); ctx.arc(P4[0], P4[1], 2.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      packet(PX[m.from], PY[m.from], LQX[k], LQY[k], PX[m.to], PY[m.to], u, IMP_TAIL, m.c, al, true);
     }
+    ctx.globalCompositeOperation = 'source-over';
   }
   function drawSignals(now) { // a session moving on to its next skill: a dot runs the arc from the one before
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgb(${BG})`; ctx.lineWidth = 1.5;
     for (const s of signals) {
       const u = (now - s.t0) / s.dur;
       if (u < 0 || u >= 1) continue;
@@ -848,7 +1020,7 @@
     c.width = w * S; c.height = h * S;
     const g = c.getContext('2d');
     g.scale(S, S); g.font = font; if (HAS_LS) g.letterSpacing = ls + 'px';
-    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; // a white edge keeps names clear of the lines
+    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = `rgba(${BG},.92)`; // an edge of the background keeps names clear of the lines
     g.fillStyle = `rgb(${rgb})`; g.strokeText(text, 4, h / 2); g.fillText(text, 4, h / 2);
     s = { c, b: null, w, h, tw }; SPR.set(key, s);
     if (window.createImageBitmap) createImageBitmap(c).then(b => { // until it is ready the canvas is drawn
@@ -918,12 +1090,12 @@
       a = ease(GA, k, a);
       if (a > .3) grpBoxes.push(box); // a faint group name does not keep neuron names away
       if (a > .2) GLB.push([k, box[0], box[1], box[2], box[3]]);
-      say(t1, G1, lit ? MONO : '74,82,94', lit ? a : .92 * a, lx, ly - 7, true, 1.6);
-      say(t2, G2, '120,127,138', .92 * a, lx, ly + 7, true);
+      say(t1, G1, lit ? MONO : GROUP_C, lit ? a : .92 * a, lx, ly - 7, true, 1.6);
+      say(t2, G2, COUNT_C, .92 * a, lx, ly + 7, true);
     }
     for (const t of tags) {
-      say(nm(t.i), t.font, t.run ? TINT[t.i] : '96,103,114', (t.run ? 1 : .92) * t.a, t.x, t.y);
-      if (t.who) say(t.who, WHO, '96,103,114', .95 * t.a, t.x + t.nw + 8, t.y);
+      say(nm(t.i), t.font, t.run ? TINT[t.i] : NAME_C, (t.run ? 1 : .92) * t.a, t.x, t.y);
+      if (t.who) say(t.who, WHO, NAME_C, .95 * t.a, t.x + t.nw + 8, t.y);
     }
     const NF = `500 10.5px ${FONT}`, want = WANT;
     want.fill(0);
@@ -945,18 +1117,38 @@
     for (let i = 0; i < N; i++) {
       if (!want[i] && !NA[i]) continue;
       const a = ease(NA, i, want[i] && PS[i] ? 1 : 0);
-      if (a > .01 && PS[i]) say(nm(i), NF, '110,117,128', .9 * PF[i] * PV[i] * a, PX[i] + 8, PY[i], false, 0, true);
+      if (a > .01 && PS[i]) say(nm(i), NF, FAR_C, .9 * PF[i] * PV[i] * a, PX[i] + 8, PY[i], false, 0, true);
     }
     ctx.globalAlpha = 1;
   }
   function placeCard() {
     if (sel < 0 || card.hidden) return;
     const x0 = PX[sel], y0 = PY[sel], vis = PS[sel] > 0 && x0 > -10 && x0 < W + 10 && y0 > -10 && y0 < H + 10;
-    card.style.opacity = vis ? '1' : '0'; card.style.pointerEvents = vis ? '' : 'none';
-    // beside the dot, its top a little above it, with room for the leader between them
-    let x = x0 + 48, y = y0 - 80;
-    if (x + cardW > W - 16) x = x0 - cardW - 48;
-    x = clamp(x, 16, Math.max(16, W - cardW - 16)); y = clamp(y, 72, Math.max(72, H - cardH - 16));
+    // on the way to its dot the card stays on screen, at the edge nearest the dot, rather than going out and coming back
+    const show = vis || (!!fly && fly.node === sel && PS[sel] > 0);
+    card.style.opacity = show ? '1' : '0'; card.style.pointerEvents = show ? '' : 'none';
+    // beside the dot, its top a little above it, with room for the leader between them. Opening, it goes towards the
+    // wider part of the screen; then it keeps to that side while it fits there, so it does not swap as the network turns,
+    // and when it no longer fits but would on the other side, it crosses over. Fitting means clear of the screen's edges
+    // and of the sessions panel, so the side follows the window's size and zoom.
+    const y = clamp(y0 - 80, 72, Math.max(72, H - cardH - 16));
+    const offOf = s => (s > 0 ? 48 : -48 - cardW); // the card's left edge from the dot, on the right (1) or the left (-1)
+    const fits = s => {
+      const l = x0 + offOf(s), r = l + cardW, p = panelBox;
+      return l >= 16 && r <= W - 16 && !(p && l < p.right + 12 && r > p.left - 12 && y < p.bottom + 12 && y + cardH > p.top - 12);
+    };
+    let side = cardSide || (x0 <= W / 2 ? 1 : -1);
+    if (!fits(side) && fits(-side)) side = -side;
+    if (cardSide && side !== cardSide && !RM) cross = { from: cardOff, t0: performance.now() }; // it slides over, never jumps
+    cardSide = side;
+    let off = offOf(side);
+    if (cross) {
+      const u = Math.min(1, (performance.now() - cross.t0) / 450);
+      off = cross.from + (off - cross.from) * crossEase(u);
+      if (u >= 1) cross = null;
+    }
+    const x = clamp(x0 + off, 16, Math.max(16, W - cardW - 16));
+    cardOff = x - x0;
     card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`; // whole pixels would step behind the dot
     // a leader runs from the dot to the card: out at an angle, then level into the card's near side
     const right = x + cardW / 2 >= x0, ex = right ? x + 1 : x + cardW - 1;
@@ -971,166 +1163,429 @@
     }
   }
   let cardRight = null;
+  let cardSide = 0, cardOff = 48, cross = null, panelBox = null; // the card's side of its dot, and its crossing to the other
+  const crossEase = u => (u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+  if (window.ResizeObserver) new ResizeObserver(() => { // where the sessions panel is, read when its size changes, not each frame
+    const r = $('sessions').getBoundingClientRect();
+    panelBox = r.width && r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  }).observe($('sessions'));
   const toneOf = i => (RUN[i] ? TINT[i] : MONO); // a skill in use shows its session's colour; one no session uses, ink
   function setTone(i) {
     const t = toneOf(i).split(',').join(', ');
     card.style.setProperty('--tone', t); lead.style.setProperty('--tone', t);
     rim.tone = toneOf(i).split(',').map(v => v / 255); rim.gain = RUN[i] ? 1 : .55; // ink light, kept softer
   }
-  // The light inside the card's rim, drawn on the GPU: a few pockets of light travel round the edge at their own speeds,
-  // with dim gaps between them; where one passes the rim swells from a hairline into a soft tongue of light reaching a
-  // little way in, and when the card opens a wave of it runs all the way round. Everything is in the card's colour.
-  const rim = (() => {
-    const c = $('rimgl'), gl = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
-    const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, t0: performance.now(), open: 0, raf: 0, draw: () => {} };
-    if (!gl) { card.classList.add('nogl'); return st; }
+  // The light inside a glass pane's rim, drawn on the GPU: a few pockets of light travel round the edge at their own
+  // speeds, with dim gaps between them; where one passes the rim swells from a hairline into a soft tongue of light
+  // reaching a little way in. The card's is in its colour; the sessions panel and the search field have it in ink. It
+  // follows the pane's corners, squircles where the browser draws them.
+  // While the card comes or goes, its canvas also draws a picture of its contents (snapCard, below) behind a front that
+  // crosses the card from the dot's side, as measured frame by frame on the cable cards of gob.uixninja.com: a band of
+  // frosted light where the front is, which fades before it gets to the far side, and behind it the contents out of focus,
+  // split into their colours and pulled along a little near it, and sharp half a card's width back. Every row of the card
+  // plays the same course, out from the dot's side to half a card's width past the far side, fast at first, but the rows
+  // near the top and bottom edges play it late, so the front bows like a D. Closing plays the course backwards, and the
+  // ends lead. Changing skills, the new contents come in over the old ones the same way, the old going out of focus ahead
+  // of the front, so nothing goes back out first.
+  function makeRim(host, c, { onFail = () => {}, fps = 0 } = {}) { // fps: at most so many frames a second, if given
+    const gl = c && c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+    const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, t0: performance.now(), raf: 0, ok: false, draw: () => {}, last: 0,
+      prog: 0, dir: 1, texOn: 0, halo: 0, flash: 0, tex: null, texW: 0, texH: 0, texGen: -1,
+      old: null, oldW: 0, oldH: 0, oldOn: 0, oldProg: 1, tw: {}, setPicture: () => false, keepOld: () => {}, dropOld: () => {} };
+    // values eased from one to another over a time: the frames move them, and a timer settles them where no frames come
+    st.set = (k, v) => { const w = st.tw[k]; delete st.tw[k]; st[k] = v; if (w) w.done(); };
+    st.tween = (k, to, dur, ease = u => u, delay = 0) => new Promise(done => {
+      st.set(k, st[k]); // one already under way ends where it is
+      if (RM || dur <= 0) { st[k] = to; done(); return; }
+      const w = st.tw[k] = { from: st[k], to, t0: performance.now() + delay, dur, ease, done };
+      setTimeout(() => { if (st.tw[k] === w) st.set(k, to); }, delay + dur + 300);
+      st.draw();
+    });
+    const step = now => {
+      for (const k of Object.keys(st.tw)) {
+        const w = st.tw[k], u = clamp((now - w.t0) / w.dur, 0, 1);
+        st[k] = w.from + (w.to - w.from) * w.ease(u);
+        if (u >= 1) st.set(k, w.to);
+      }
+    };
+    if (!gl) { onFail(); return st; }
     const VS = `#version 300 es
 in vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
     const FS = `#version 300 es
 precision highp float;
-uniform vec2 uSize, uPx; uniform float uR, uT, uOpen, uGain; uniform vec3 uTone;
+uniform vec2 uSize, uPx, uTexSize, uOldSize; uniform float uR, uN, uT, uGain, uFlash, uP, uDir, uTexOn, uHalo, uDpr, uDark, uOldOn, uOldP;
+uniform vec3 uTone;
+uniform sampler2D uTex, uOld;
 out vec4 o;
-float rr(vec2 p, vec2 h, float r) { r = min(r, min(h.x, h.y)); vec2 q = abs(p) - (h - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+// how far outside the pane a point is (inside, less than 0); its corners are quarter circles, or with uN 4 squircles,
+// |x|^4 + |y|^4 = 1 across the corner, whose distance is their measure over how fast it grows
+float rr(vec2 p, vec2 h, float r) {
+  r = min(r, min(h.x, h.y)); vec2 q = abs(p) - (h - r);
+  if (uN > 2.0 && q.x > 0.0 && q.y > 0.0) {
+    vec2 a = q / r; float s = max(pow(pow(a.x, uN) + pow(a.y, uN), 1.0 / uN), 1e-4);
+    return (s - 1.0) * r / max(length(pow(a / s, vec2(uN - 1.0))), 1e-4);
+  }
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float around(vec2 c, vec2 h, float r) { // the way round the rim, 0 to 2π, in step with its length, so a long pane is even
+  r = min(r, min(h.x, h.y));
+  float sx = h.x - r, sy = h.y - r, arc = 1.5708 * r, quarter = sy + arc + sx, s;
+  vec2 q = abs(c);
+  if (q.x > sx && q.y > sy) s = sy + r * atan(q.y - sy, q.x - sx); // round a corner
+  else if (h.x - q.x < h.y - q.y) s = min(q.y, sy); // up or down a side
+  else s = quarter - min(q.x, sx); // along the top or the bottom
+  s = c.x >= 0.0 ? (c.y >= 0.0 ? s : 4.0 * quarter - s) : (c.y >= 0.0 ? 2.0 * quarter - s : 2.0 * quarter + s);
+  return 6.28319 * s / (4.0 * quarter);
+}
 float near(float a, float b) { return atan(sin(a - b), cos(a - b)); } // the shortest way round from b to a
+float bell(float x) { return exp(-x * x); }
+// how far behind a front a point is, in pixels, across the card (gap) and straight to the front (the return value).
+// P is how far along its course the front is, 0 to 1. Each row goes out to half a card's width past the far side, as
+// 1 - (1 - t)^3; the rows within a fifth of the height of the top or bottom edge are late on it by up to 0.28 of it
+float behind(vec2 p, float P, out float gap) {
+  float w = uSize.x, D = 0.22 * uSize.y, along = uDir > 0.0 ? p.x : w - p.x;
+  float e = max(0.0, 1.0 - min(p.y, uSize.y - p.y) / D), q = P - 0.283 * e * e, t = clamp(q, 0.0, 1.0), m = 1.0 - t;
+  gap = 1.5 * w * (1.0 - m * m * m) - along;
+  float slope = q > 0.0 && q < 1.0 ? 1.5 * w * 3.0 * m * m * 0.566 * e / D : 0.0; // how far across it moves a pixel down
+  return gap / sqrt(1.0 + slope * slope);
+}
+float blurAt(float gap) { return pow(max(0.0, 1.0 - gap / (0.5 * uSize.x)), 1.5); } // 1 at a front, 0 half a width behind
+float pullAt(float gap) { return 15.0 * bell((gap - 28.0) / 40.0); } // how far the contents are carried along near a front
+// a picture of the contents, k out of focus (13 px at 1) and split into its colours with it, moved on by pull
+vec4 contents(sampler2D tex, vec2 size, vec2 p, float k, float pull) {
+  float bl = 13.0 * k, ab = 0.32 * bl;
+  vec2 d = vec2(uDir, 0.0), q = p - d * pull;
+  float lod = log2(max(1.0, bl * uDpr * 0.55));
+  vec4 s = vec4(0.0); float r = 0.0, b = 0.0;
+  for (int i = 0; i < 9; i++) { // a disc of samples, the wider the further out of focus
+    float a = float(i) * 2.39996, m = i == 0 ? 0.0 : sqrt(float(i) / 8.0);
+    vec2 t = q + vec2(cos(a), sin(a)) * m * bl;
+    s += textureLod(tex, t / size, lod); r += textureLod(tex, (t + d * ab) / size, lod).r; b += textureLod(tex, (t - d * ab) / size, lod).b;
+  }
+  s /= 9.0; r /= 9.0; b /= 9.0;
+  return vec4(r, s.g, b, max(s.a, max(r, b)));
+}
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uPx.y - gl_FragCoord.y) * (uSize / uPx), h = uSize * 0.5, c = p - h;
   float sd = rr(c, h, uR), inset = max(-sd, 0.0), inside = 1.0 - smoothstep(-0.75, 0.75, sd);
-  if (inside < 0.001 || inset > 26.0) { o = vec4(0.0); return; }
-  float t = uT, a = atan(c.y / h.y, c.x / h.x); // the way round the rim
-  float w = a + 0.32 * sin(2.0 * a - 0.41 * t + 0.7) + 0.2 * sin(3.0 * a + 0.63 * t + 2.1) + 0.12 * sin(5.0 * a - 0.9 * t + 4.3);
-  float d1 = near(w, 0.44 * t) / 0.62, d2 = near(w, -0.29 * t + 2.4) / 0.85, d3 = near(w, 0.19 * t + 4.45) / 0.48;
-  float beam = exp(-d1 * d1) + 0.74 * exp(-d2 * d2) + 0.56 * exp(-d3 * d3);
-  float dw = near(w, 6.2832 * uOpen - 1.5708) / 0.9; // the opening wave runs once round
-  beam = max(beam, (1.0 - uOpen) * 1.3 * exp(-dw * dw) * step(0.001, uOpen));
-  float swell = smoothstep(0.16, 0.92, 0.5 + 0.23 * sin(3.0 * w - 0.78 * t + 0.5) + 0.18 * sin(5.0 * a + 1.12 * t + 1.9) + 0.09 * sin(8.0 * a - 1.48 * t + 3.4));
-  float glint = pow(0.5 + 0.5 * sin(6.0 * w - 1.65 * t + 0.9), 2.6);
-  float sg = mix(0.55, 1.15, swell), edge = exp(-(inset / sg) * (inset / sg));
-  float iw = mix(1.0, 5.8, pow(swell, 1.25)), inner = exp(-inset / iw) * (1.0 - smoothstep(1.5, 24.0, inset));
-  float ww = mix(2.4, 8.0, swell), wash = exp(-inset / ww) * (1.0 - smoothstep(3.0, 26.0, inset)) * mix(0.2, 1.1, swell);
-  float b = clamp(beam * mix(0.35, 1.25, swell) * mix(0.85, 1.25, glint), 0.0, 1.35);
-  float al = clamp(edge * (0.16 + 1.05 * b) + inner * 0.42 * b + wash * 0.16 * b, 0.0, 1.0) * inside * uGain;
-  float hot = smoothstep(0.55, 1.2, b * edge);
-  vec3 col = mix(uTone * 0.86, mix(uTone, vec3(1.0), 0.42), hot); // deeper in the tongues, brighter where it peaks
-  o = vec4(col * al, al);
+  if (inside < 0.001) { o = vec4(0.0); return; }
+  vec4 col = vec4(0.0);
+  float ring = 0.0;
+  if (uTexOn > 0.001 || uHalo > 0.001 || uOldOn > 0.001) { // the contents behind the front, and the frosted light where it is
+    float gap, dist = behind(p, uP, gap);
+    if (uTexOn > 0.001 && dist > -4.0)
+      col = contents(uTex, uTexSize, p, blurAt(max(gap, 0.0)), pullAt(gap)) * smoothstep(-2.0, 24.0, dist) * uTexOn;
+    if (uOldOn > 0.001 && dist < 4.0) { // the contents before, ahead of it, as far as they had come in, blurring as it nears
+      float og, od = behind(p, uOldP, og), ahead = max(-gap, 0.0);
+      float k = max(blurAt(max(og, 0.0)), pow(max(0.0, 1.0 - ahead / (0.35 * uSize.x)), 1.5));
+      vec4 oc = contents(uOld, uOldSize, p, k, pullAt(ahead));
+      col += oc * smoothstep(-2.0, 24.0, od) * (1.0 - smoothstep(-24.0, 2.0, dist)) * uOldOn * (1.0 - col.a);
+    }
+    ring = bell((dist - 4.0) / 15.0) + 0.22 * bell((dist - 22.0) / 46.0);
+    float ha = min(ring * mix(0.55, 0.72, uDark), 0.85) * uHalo;
+    col = vec4(mix(uTone, vec3(1.0), mix(0.4, 0.62, uDark)) * ha, ha) + col * (1.0 - ha);
+  }
+  if (inset < 26.0) {
+    float t = uT, a = around(c, h, uR); // the way round the rim
+    float w = a + 0.32 * sin(2.0 * a - 0.41 * t + 0.7) + 0.2 * sin(3.0 * a + 0.63 * t + 2.1) + 0.12 * sin(5.0 * a - 0.9 * t + 4.3);
+    float d1 = near(w, 0.44 * t) / 0.62, d2 = near(w, -0.29 * t + 2.4) / 0.85, d3 = near(w, 0.19 * t + 4.45) / 0.48;
+    float beam = exp(-d1 * d1) + 0.74 * exp(-d2 * d2) + 0.56 * exp(-d3 * d3);
+    float swell = smoothstep(0.16, 0.92, 0.5 + 0.23 * sin(3.0 * w - 0.78 * t + 0.5) + 0.18 * sin(5.0 * a + 1.12 * t + 1.9) + 0.09 * sin(8.0 * a - 1.48 * t + 3.4));
+    float glint = pow(0.5 + 0.5 * sin(6.0 * w - 1.65 * t + 0.9), 2.6);
+    float sg = mix(0.55, 1.15, swell), edge = exp(-(inset / sg) * (inset / sg));
+    float iw = mix(1.0, 5.8, pow(swell, 1.25)), inner = exp(-inset / iw) * (1.0 - smoothstep(1.5, 24.0, inset));
+    float ww = mix(2.4, 8.0, swell), wash = exp(-inset / ww) * (1.0 - smoothstep(3.0, 26.0, inset)) * mix(0.2, 1.1, swell);
+    float b = clamp(beam * mix(0.35, 1.25, swell) * mix(0.85, 1.25, glint) * (1.0 + 1.4 * uFlash) + 1.3 * ring * uHalo, 0.0, 1.8);
+    float al = clamp(edge * (0.16 + 0.45 * uFlash + 1.05 * b) + inner * 0.42 * b + wash * 0.16 * b, 0.0, 1.0) * uGain;
+    float hot = smoothstep(0.55, 1.2, b * edge);
+    vec3 rc = mix(uTone * 0.86, mix(uTone, vec3(1.0), 0.42), hot); // deeper in the tongues, brighter where it peaks
+    col = vec4(rc * al, al) + col * (1.0 - al);
+  }
+  o = col * inside;
 }`;
     const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
     gl.bindAttribLocation(pr, 0, 'aPos'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { card.classList.add('nogl'); return st; }
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { onFail(); return st; }
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; for (const n of ['uSize', 'uPx', 'uR', 'uT', 'uOpen', 'uGain', 'uTone']) U[n] = gl.getUniformLocation(pr, n);
+    const U = {};
+    for (const n of ['uSize', 'uPx', 'uTexSize', 'uOldSize', 'uR', 'uN', 'uT', 'uGain', 'uFlash', 'uP', 'uDir', 'uTexOn', 'uHalo', 'uDpr', 'uDark',
+      'uOldOn', 'uOldP', 'uTone', 'uTex', 'uOld']) U[n] = gl.getUniformLocation(pr, n);
+    const blank = gl.createTexture(); // bound while there is no picture, so the sampler always has a texture
+    gl.bindTexture(gl.TEXTURE_2D, blank);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    st.ok = true;
+    st.setPicture = s => { // a picture of the contents (snapCard) for the GPU, with its smaller copies for the blur
+      if (!s) return false;
+      try {
+        if (!st.tex) st.tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, st.tex);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s.cv);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      } catch (e) { return false; }
+      st.texW = s.w; st.texH = s.h; st.texGen = s.gen; st.draw();
+      return true;
+    };
+    st.keepOld = () => { // the picture shown now stays, as far as it has come in, for the next one to come in over
+      const p = st.prog, on = st.tex ? st.texOn : 0;
+      st.dropOld();
+      st.old = st.tex; st.oldW = st.texW; st.oldH = st.texH; st.oldProg = p; st.set('oldOn', on);
+      st.tex = null; st.texGen = -1; st.set('texOn', 0); st.set('prog', 0);
+    };
+    st.dropOld = () => { if (st.old) gl.deleteTexture(st.old); st.old = null; st.set('oldOn', 0); };
     const frame = now => {
       st.raf = 0;
-      if (card.hidden) return;
-      const w = card.offsetWidth, h = card.offsetHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+      step(now);
+      if (host.hidden) return;
+      const more = () => { if (!RM && !document.hidden) st.raf = requestAnimationFrame(frame); }; // keeps moving while it shows
+      if (fps && !st.live && now - st.last < 1000 / fps - 3) { more(); return; } // live: its pane is moving, so every frame
+      st.last = now;
+      const w = host.clientWidth, h = host.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
       if (!w || !h) return;
       const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
       if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-      const t = RM ? 8 : (now - st.t0) / 1000, open = RM ? 1 : clamp(t / .9, 0, 1);
+      const t = RM ? 8 : (now - st.t0) / 1000;
       gl.viewport(0, 0, pw, ph); gl.useProgram(pr);
-      gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph);
-      gl.uniform1f(U.uR, parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0);
-      gl.uniform1f(U.uT, t + 3); gl.uniform1f(U.uOpen, open < 1 ? open : 0); gl.uniform3f(U.uTone, ...st.tone); gl.uniform1f(U.uGain, st.gain);
+      gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph); gl.uniform2f(U.uTexSize, st.texW || w, st.texH || h);
+      gl.uniform2f(U.uOldSize, st.oldW || w, st.oldH || h); gl.uniform1f(U.uOldOn, st.old ? st.oldOn : 0); gl.uniform1f(U.uOldP, st.oldProg);
+      if (!st.r) { // the inside of the rim: the pane's corner less its border, and how it curves, read again only when its size changes
+        const cs = getComputedStyle(host);
+        st.r = Math.max(1, (parseFloat(cs.borderTopLeftRadius) || 0) - host.clientLeft);
+        // superellipse(k) is |x|^n + |y|^n = 1 with n = 2^k: round 2, squircle 4, and the shapes between as a corner turns
+        const sh = cs.getPropertyValue('corner-top-left-shape') || cs.getPropertyValue('corner-shape'), k = /superellipse\(([-\d.]+)\)/.exec(sh);
+        st.n = k ? 2 ** clamp(+k[1], 1, 3) : /squircle/.test(sh) ? 4 : 2;
+      }
+      gl.uniform1f(U.uR, st.r); gl.uniform1f(U.uN, st.n);
+      gl.uniform1f(U.uT, t + 3); gl.uniform3f(U.uTone, ...st.tone); gl.uniform1f(U.uGain, st.gain);
+      gl.uniform1f(U.uFlash, st.flash); gl.uniform1f(U.uP, st.prog); gl.uniform1f(U.uDir, st.dir);
+      gl.uniform1f(U.uTexOn, st.tex ? st.texOn : 0); gl.uniform1f(U.uHalo, st.halo); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uDark, DARK ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || blank); gl.uniform1i(U.uTex, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.old || blank); gl.uniform1i(U.uOld, 1);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (!RM && !document.hidden) st.raf = requestAnimationFrame(frame); // keeps moving while the card is open
+      more();
     };
     st.draw = restart => {
       if (restart) st.t0 = performance.now();
       if (!st.raf) st.raf = requestAnimationFrame(frame);
     };
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !card.hidden) st.draw(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !host.hidden) st.draw(); });
     return st;
-  })();
-  // How the card comes and goes, after the reveal on gob.uixninja.com: it draws in a little first, then a wave runs across
-  // it from the dot's side. The card shows behind the wave's soft front, swells as the front passes and settles back with
-  // a small bounce, and sparks of its colour fly off the edges at the front. Closing runs the wave back towards the dot.
-  const wave = (() => {
-    const sc = $('sparks'), sx = sc.getContext('2d'), parts = [];
-    let anims = [], raf = 0, closing = false, token = 0;
-    const MASK = 'linear-gradient(90deg, #000 0 42%, rgba(0,0,0,.55) 48%, transparent 58%)';
-    const stop = () => { for (const a of anims) a.cancel(); anims = []; };
-    function spawn(dir, dur) { // sparks leave the top and bottom edges where the front is, and the far edge at the end
-      const r = card.getBoundingClientRect(), [cr, cg, cb] = rim.tone.map(v => Math.round(v * 255)), t0 = performance.now();
-      for (let n = 0; n < 16; n++) {
-        const f = n / 15, edge = n < 12 ? (n % 2 ? 1 : -1) : 0, at = t0 + (n < 12 ? f * dur * .8 : dur * .72);
-        const fx = dir > 0 ? r.left + (n < 12 ? f : 1) * r.width : r.right - (n < 12 ? f : 1) * r.width;
-        const fy = edge ? (edge < 0 ? r.top + 6 : r.bottom - 6) : r.top + r.height * (.2 + .6 * Math.random());
-        const ang = edge ? (edge < 0 ? -Math.PI / 2 : Math.PI / 2) + (Math.random() - .5) * 1.4 + dir * .35 : (dir > 0 ? 0 : Math.PI) + (Math.random() - .5) * 1.2;
-        const reach = 20 + Math.random() * 60;
-        parts.push({ x: fx, y: fy, vx: Math.cos(ang) * reach, vy: Math.sin(ang) * reach, at, life: 600 + Math.random() * 400,
-          size: 1.2 + Math.random() * 1.6, c: `${cr},${cg},${cb}` });
-      }
-      if (!raf) raf = requestAnimationFrame(tick);
-    }
-    function tick(now) {
-      raf = 0;
-      const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
-      if (sc.width !== Math.round(w * dpr) || sc.height !== Math.round(h * dpr)) { sc.width = Math.round(w * dpr); sc.height = Math.round(h * dpr); }
-      sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, w, h);
-      for (let q = parts.length - 1; q >= 0; q--) {
-        const p = parts[q], u = (now - p.at) / p.life;
-        if (u >= 1) { parts.splice(q, 1); continue; }
-        if (u < 0) continue;
-        const e = 1 - Math.pow(1 - u, 3), a = (1 - u) * (u < .12 ? u / .12 : 1);
-        sx.globalAlpha = a; sx.fillStyle = `rgb(${p.c})`;
-        sx.beginPath(); sx.arc(p.x + p.vx * e, p.y + p.vy * e, p.size * (1 - .5 * u), 0, TAU); sx.fill();
-      }
-      sx.globalAlpha = 1;
-      if (parts.length) raf = requestAnimationFrame(tick);
-    }
-    function open(kind) {
-      stop(); closing = false; token++;
-      if (RM) return;
-      const dir = card.classList.contains('from-right') ? -1 : 1, origin = dir > 0 ? 'left center' : 'right center';
-      const dur = kind === 'open' ? 900 : 620, from = dir > 0 ? '100% 0' : '0% 0', to = dir > 0 ? '0% 0' : '100% 0';
-      card.style.transformOrigin = origin;
-      const mask = { maskImage: MASK, webkitMaskImage: MASK, maskSize: '300% 100%', webkitMaskSize: '300% 100%' };
-      const mk = dir > 0 ? MASK : MASK.replace('90deg', '270deg');
-      mask.maskImage = mask.webkitMaskImage = mk;
-      anims.push(card.animate([
-        { ...mask, maskPosition: from, webkitMaskPosition: from },
-        { ...mask, maskPosition: from, webkitMaskPosition: from, offset: kind === 'open' ? .12 : 0 },
-        { ...mask, maskPosition: to, webkitMaskPosition: to }
-      ], { duration: dur, easing: 'cubic-bezier(.5, .05, .25, 1)' })); // the front gathers speed, then eases in
-      anims.push(card.animate(kind === 'open' ? [ // draws in, swells as the front passes, settles with a small bounce
-        { scale: '.97 .95', opacity: .5 }, { scale: '.955 .93', opacity: 1, offset: .14 },
-        { scale: '1.03 1.022', offset: .52 }, { scale: '.992 .996', offset: .76 }, { scale: '1.003 1.001', offset: .9 }, { scale: '1 1' }
-      ] : [
-        { scale: '1 1' }, { scale: '1.015 1.01', offset: .45 }, { scale: '.997 .998', offset: .75 }, { scale: '1 1' }
-      ], { duration: dur + 160, easing: 'ease-in-out' }));
-      const band = card.querySelector('.sweep');
-      band.style.animation = 'none'; void band.offsetWidth; band.style.animation = '';
-      card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
-      spawn(dir, dur);
-    }
-    function close() {
-      if (card.hidden || closing) return;
-      if (RM) { card.hidden = true; lead.setAttribute('hidden', ''); return; }
-      stop(); closing = true;
-      const me = ++token, dir = card.classList.contains('from-right') ? -1 : 1;
-      const mk = dir > 0 ? MASK : MASK.replace('90deg', '270deg'), from = dir > 0 ? '0% 0' : '100% 0', to = dir > 0 ? '100% 0' : '0% 0';
-      lead.classList.remove('draw'); lead.classList.add('back');
-      const a = card.animate([
-        { maskImage: mk, webkitMaskImage: mk, maskSize: '300% 100%', webkitMaskSize: '300% 100%', maskPosition: from, webkitMaskPosition: from, scale: '1 1' },
-        { maskImage: mk, webkitMaskImage: mk, maskSize: '300% 100%', webkitMaskSize: '300% 100%', maskPosition: to, webkitMaskPosition: to, scale: '.96 .95' }
-      ], { duration: 300, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' });
-      anims.push(a);
-      a.onfinish = () => {
-        if (me !== token) return;
-        closing = false; card.hidden = true; lead.setAttribute('hidden', ''); lead.classList.remove('back'); stop();
+  }
+  const rim = makeRim(card, $('rimgl'), { onFail: () => card.classList.add('nogl') });
+  // the sessions panel and the search field: the same light in ink, at most 60 frames a second, while they show
+  const inkTone = () => getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').split(',').map(v => parseFloat(v) / 255);
+  const paneRims = [$('sessions'), $('q').closest('.field')].map(host => {
+    const r = makeRim(host, host.querySelector('.rimgl'), { onFail: () => host.classList.add('nogl'), fps: 60 });
+    r.tone = inkTone();
+    if (r.ok && window.ResizeObserver) new ResizeObserver(() => { r.r = 0; r.draw(); }).observe(host); // shown again, or a new size or shape
+    r.draw();
+    return r;
+  });
+  // A picture of the card's contents for the GPU to draw while the card comes or goes: the card's own markup with the
+  // page's style sheet in an SVG image, which the browser lays out and paints just as the page does, without the glass.
+  // Every change to the contents counts one up, and the GPU's picture carries the count it was taken at, so a picture
+  // that no longer matches is never shown in place of the contents.
+  const PAGE_CSS = (document.querySelector('style') || {}).textContent || '';
+  let snapGen = 0, snapFor = -1, freshT = 0;
+  const changed = ms => ms.some(m => m.target !== card); // the card's own place and classes are not its contents
+  const snapWatch = new MutationObserver(ms => { if (changed(ms)) { snapGen++; keepFresh(); } });
+  snapWatch.observe(card, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+  function cardGen() { // the count now, with changes not yet reported counted in
+    if (changed(snapWatch.takeRecords())) { snapGen++; keepFresh(); }
+    return snapGen;
+  }
+  function staleCard() { snapGen++; keepFresh(); } // something outside the card changed its look: the theme
+  // while the card is open its picture is kept up to date, a moment after the contents change, when the page is idle
+  function keepFresh() {
+    if (freshT || card.hidden) return;
+    freshT = setTimeout(() => {
+      const go = () => {
+        freshT = 0;
+        if (card.hidden || card.classList.contains('revealing') || snapFor === cardGen()) return;
+        snapCard().then(s => { if (s && !card.hidden && !card.classList.contains('revealing')) rim.setPicture(s); });
       };
+      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 700 }); else go();
+    }, 220);
+  }
+  function snapCard() {
+    const w = card.clientWidth, h = card.clientHeight, ow = card.offsetWidth, oh = card.offsetHeight;
+    if (!w || !h) return Promise.resolve(null);
+    const gen = snapFor = cardGen();
+    const dpr = Math.min(devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    const cl = card.cloneNode(true);
+    cl.querySelector('.rimgl')?.remove();
+    cl.removeAttribute('hidden'); cl.classList.remove('revealing', 'handoff', 'entering', 'closing');
+    // the picture is laid out by the same style sheet, less the glass and anything moving, at the card's size now; a long
+    // description keeps its height, and where it has been scrolled its text starts as far up
+    const desc = $('cDesc'), top = desc.classList.contains('open') ? Math.round(desc.scrollTop) : 0;
+    const fix = '.card{position:absolute!important;left:0!important;top:0!important;margin:0!important;' +
+      `transform:none!important;translate:none!important;scale:none!important;opacity:1!important;width:${ow}px!important;` +
+      `height:${oh}px!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;` +
+      'backdrop-filter:none!important}.card::before,.card::after{display:none!important}.card .x{visibility:hidden!important}' +
+      `.card,.card *{transition:none!important;animation:none!important}.card .desc.open{max-height:${desc.clientHeight}px!important}` +
+      (top ? `.card .desc.open{overflow:hidden!important}.card .desc.open::before{content:"";display:block;margin-top:-${top}px}` : '');
+    const css = (PAGE_CSS + fix).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="0 0 ${w} ${h}" data-theme="${DARK ? 'dark' : 'light'}">` +
+      `<foreignObject x="${-card.clientLeft}" y="${-card.clientTop}" width="${ow}" height="${oh}">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${ow}px;height:${oh}px;font:13px/1.45 var(--font);color:var(--ink)">` +
+      `<style>${css}</style>${new XMLSerializer().serializeToString(cl)}</div></foreignObject></svg>`;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    return img.decode().then(() => {
+      const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
+      cv.getContext('2d').drawImage(img, 0, 0, pw, ph);
+      return { cv, w, h, gen };
+    }, () => { if (snapFor === gen) snapFor = -1; return null; });
+  }
+  // How the card comes and goes, measured frame by frame on the cable cards of gob.uixninja.com, whose times are given
+  // here; the page plays each of them PACE times as long, a little slower. Opening, the glass fades
+  // in over 80 ms while the front crosses the card from the dot's side in 300 ms, fast at first: its middle reaches the
+  // far side in about 90 ms and its ends in about 170, the contents sharpen behind it, the rim flares where it passes and
+  // glows a little after, and at 330 ms the page's own copy takes over. Closing, the close button fades and the light
+  // gathers in the rim for 130 ms; then the front comes back from past the far side, slowly at first, with the contents
+  // going out of focus ahead of it, and is at the dot's side by 395 ms, as the glass fades in the last 65 ms. The page's
+  // band of light fades before it reaches the far side, so it only ever comes in. Opening another skill brings the new
+  // contents in over the old ones, which go out of focus ahead of the front.
+  // Nothing moves or resizes the card meanwhile: the browser only composites, and the drawing is on the GPU.
+  const wave = (() => {
+    let closing = false, token = 0, glass = null;
+    const outCubic = u => 1 - (1 - u) ** 3;
+    const PACE = 1.4, ms = t => t * PACE; // gob's times, played a little slower (the CSS for the leader and the close button too)
+    const REVEAL = 1.5, rv = t => ms(t) * REVEAL; // contents coming in, opening or another skill's, slower again, so the eye can follow
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    function fade(to, dur, delay, easing, keep) { // the glass, on the compositor, from wherever it is now
+      const from = glass || !to ? +getComputedStyle(card).opacity : 0;
+      if (glass) { glass.cancel(); glass = null; }
+      if (to && card.style.opacity === '0') return; // its dot is off screen: it fades in as the dot comes into view
+      glass = card.animate([{ opacity: from }, { opacity: to }], { duration: dur, delay, easing, fill: keep ? 'both' : 'backwards' });
     }
-    return { open, close, get closing() { return closing; } };
+    // the picture on the GPU shows just what the card shows now
+    const fresh = () => !!rim.tex && rim.texGen === cardGen() && rim.texW === card.clientWidth && rim.texH === card.clientHeight;
+    function handoff(me) { // the page's own copy takes over from the picture
+      if (me !== token) return;
+      card.classList.add('handoff'); card.classList.remove('revealing', 'entering');
+      rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450)); rim.dropOld(); // the rim's glow settles
+      rim.tween('texOn', 0, 60, u => u, 110); // the copy fades in over the picture, and the picture goes once it is in
+      setTimeout(() => { if (me === token) card.classList.remove('handoff'); }, 150);
+      keepFresh(); // in case the contents changed while it came in
+    }
+    function hold() { // before the contents change: the picture of what the card shows now stands in for it
+      if (RM || !rim.ok || card.hidden || card.classList.contains('revealing') || !fresh()) return;
+      card.classList.remove('handoff'); card.classList.add('revealing');
+      rim.set('prog', 1); rim.set('texOn', 1); rim.set('halo', 1);
+    }
+    async function open(kind) {
+      const me = ++token, was = closing; closing = false;
+      card.classList.remove('closing');
+      if (RM || !rim.ok) {
+        card.classList.remove('revealing', 'handoff', 'entering');
+        if (glass) { glass.cancel(); glass = null; }
+        if (!RM && (kind === 'open' || was)) fade(1, rv(160), 0, 'cubic-bezier(.2, .7, .2, 1)');
+        return;
+      }
+      if (was) fade(1, ms(120), 0, 'cubic-bezier(.2, .7, .2, 1)'); // opened again as it went: the glass comes back
+      const dir = card.classList.contains('from-right') ? -1 : 1;
+      // what the card showed a moment ago, where it still shows as a picture: the skill before, or the card half closed
+      const held = card.classList.contains('revealing') && rim.texOn > .5;
+      card.classList.remove('handoff'); card.classList.add('revealing');
+      if (kind === 'open') card.classList.add('entering');
+      const pic = snapCard(); // the new contents, laid out while the old ones go
+      if (kind === 'open' && !held) { // nothing shows until the picture is ready
+        if (glass) glass.cancel();
+        glass = card.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
+      }
+      rim.tween('flash', 0, ms(120));
+      if (held) rim.keepOld(); // what it showed stays, as far as it had come in, and the new contents come in over it
+      else rim.dropOld();
+      rim.dir = dir; rim.set('prog', 0); rim.set('texOn', 0); rim.set('halo', 1);
+      const s = await Promise.race([pic, wait(120)]);
+      if (me !== token) return;
+      if (kind === 'open') fade(1, rv(80), 0, 'cubic-bezier(.45, 0, .55, 1)');
+      if (s) { rim.setPicture(s); rim.set('texOn', 1); }
+      else if (s === undefined) pic.then(v => { if (me === token && v && card.classList.contains('revealing') && rim.setPicture(v)) rim.tween('texOn', 1, rv(80)); });
+      else { handoff(me); return; } // no picture: the page's copy fades in instead
+      rim.tween('flash', .5, rv(200), outCubic, rv(60));
+      rim.tween('prog', 1, rv(300));
+      rim.tween('halo', 0, rv(50), u => u * u * (3 - 2 * u), rv(35)); // the light dims from halfway across and is gone before the far side
+      await wait(rv(330));
+      handoff(me);
+    }
+    async function close() {
+      if (card.hidden || closing) return;
+      const me = ++token; closing = true;
+      card.classList.add('closing'); card.classList.remove('entering');
+      lead.classList.remove('draw'); lead.classList.add('back');
+      const done = () => {
+        if (me !== token) return;
+        closing = false; card.hidden = true; lead.setAttribute('hidden', ''); lead.classList.remove('back');
+        card.classList.remove('revealing', 'handoff', 'closing'); if (glass) { glass.cancel(); glass = null; }
+        rim.set('texOn', 0); rim.set('halo', 0); rim.set('flash', 0); rim.set('prog', 0); rim.dropOld();
+      };
+      if (RM) { done(); return; }
+      if (!rim.ok) { fade(0, ms(200), ms(100), 'cubic-bezier(.4, 0, 1, 1)', true); await wait(ms(300)); done(); return; }
+      rim.dir = card.classList.contains('from-right') ? -1 : 1;
+      rim.tween('flash', 1, ms(130), outCubic); // the light gathers in the rim
+      if (rim.old) rim.tween('oldOn', 0, ms(130)); // closed as it changed: what it showed before goes
+      // a picture of what it shows, unless the GPU has one: the gathering gives it the time
+      let ok = card.classList.contains('revealing') || fresh();
+      const pic = ok ? null : snapCard();
+      await wait(ms(130));
+      if (me !== token) return;
+      if (!ok) {
+        const s = await Promise.race([pic, wait(60)]);
+        if (me !== token) return;
+        ok = !!s && rim.setPicture(s);
+      }
+      if (ok) {
+        if (!card.classList.contains('revealing')) {
+          card.classList.remove('handoff'); card.classList.add('revealing'); rim.set('prog', 1); rim.set('texOn', 1);
+        }
+        rim.set('halo', 1);
+        fade(0, ms(65), ms(200), 'cubic-bezier(.33, 1, .68, 1)', true);
+        await rim.tween('prog', 0, ms(265));
+      } else {
+        fade(0, ms(200), 0, 'cubic-bezier(.4, 0, 1, 1)', true);
+        await wait(ms(220));
+      }
+      done();
+    }
+    return { open, close, hold, get closing() { return closing; } };
   })();
   function placeTip() {
     if (hov < 0 || tip.hidden) return;
     if (drag || !PS[hov]) { hideTip(); return; }
     tip.style.transform = `translate(${PX[hov].toFixed(2)}px, ${PY[hov].toFixed(2)}px) translate(-50%, calc(-100% - 12px))`;
   }
-  function hideTip() { tip.hidden = true; hov = -1; cv.classList.remove('hot'); }
+  // The tip pops out of its dot like a bubble: it grows from its foot with a slight overshoot and settles. Moving straight
+  // on to the next dot it gives a small bump; it goes quicker and quieter than it came.
+  const tipIn = $('tipIn');
+  const SPRING = 'linear(0, .018 2%, .067 4%, .139 6%, .225 8%, .319 10%, .465 13%, .606 16%, .771 20%, .9 24%, .99 28%, 1.056 33%, 1.082 38%, 1.078 44%, 1.057 50%, 1.026 58%, 1.001 68%, .993 80%, 1)';
+  let tipAnim = null, tipGoing = false;
+  function bumpTip(fresh) {
+    tipGoing = false;
+    if (RM) return;
+    if (tipAnim) tipAnim.cancel();
+    tipAnim = tipIn.animate(fresh
+      ? [{ opacity: 0, scale: '.55', translate: '0 6px' }, { opacity: 1, offset: .2 }, { opacity: 1, scale: '1', translate: '0 0' }]
+      : [{ scale: '.93' }, { scale: '1' }], { duration: fresh ? 440 : 360, easing: SPRING });
+  }
+  function hideTip() {
+    hov = -1; cv.classList.remove('hot');
+    if (tip.hidden || tipGoing) return;
+    if (RM) { tip.hidden = true; return; }
+    tipGoing = true;
+    if (tipAnim) tipAnim.cancel();
+    const a = tipAnim = tipIn.animate([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '.9', translate: '0 3px' }],
+      { duration: 120, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+    a.onfinish = () => { if (tipAnim === a) { tip.hidden = true; tipGoing = false; tipAnim = null; a.cancel(); } };
+  }
 
   // ---------- what the Claude sessions on this machine are doing, from tools/skill_live.py ----------
   // Nothing here is made up: with no feed the network stays grey and still, apart from its slow turn.
@@ -1203,11 +1658,9 @@ void main() {
     for (const [key, th] of threads) if (!th.live && Math.min(ACT[th.a], ACT[th.b]) < .02) threads.delete(key);
     for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
     for (let q = impulses.length - 1; q >= 0; q--) {
-      const m = impulses[q];
-      if (now - m.t0 >= m.dur) {
-        if (!RUN[m.to] && ACT[m.to] < .02 && FRESH[m.to] < .01) TINT[m.to] = m.c; // a skill being born stays in ink
-        SPK[m.to] = Math.min(1, SPK[m.to] + .85); impulses.splice(q, 1);
-      }
+      const m = impulses[q], u = (now - m.t0) / m.dur;
+      if (u >= 1 && !m.hit) { m.hit = true; arrive(m.to, m.c, .85); } // it reaches the skill at the far end
+      if (u >= 1 + IMP_TAIL) impulses.splice(q, 1); // once its tail has sunk in too
     }
     const fade = Math.exp(-dt / .7);
     for (let i = 0; i < N; i++) if (SPK[i]) { busy = true; SPK[i] = SPK[i] < .01 ? 0 : SPK[i] * fade; }
@@ -1261,7 +1714,7 @@ void main() {
   function skillChip(i, on, title, c) { // a skill as a chip that flies to it; in use, it takes the session's colour
     const b = el('button', 'chip' + (on ? ' on' : ''), nm(i));
     b.type = 'button'; b.title = title;
-    if (on) b.style.setProperty('--run', `rgb(${c || TINT[i]})`);
+    if (on) setRun(b, c || TINT[i]);
     b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
     return b;
   }
@@ -1278,7 +1731,7 @@ void main() {
   }
   let shownKey = '';
   function renderSessions() {
-    const key = JSON.stringify([feed, jumping, sessions.map(s => [s.id, s.name, s.busy, s.cloud, s.status, ago(s.cloud ? s.last : s.since || s.last),
+    const key = JSON.stringify([feed, jumping, sessions.map(s => [s.id, s.name, s.busy, s.cloud, s.steps, s.status, ago(s.cloud ? s.last : s.since || s.last),
       s.tool && s.tool.name, s.tool && s.tool.detail, (s.loaded || []).map(k => k.name), (s.skills || []).map(k => k.name)])]);
     if (key === shownKey) return; // nothing new to show: leave the panel alone
     shownKey = key;
@@ -1292,15 +1745,15 @@ void main() {
     for (const s of sessions) {
       const li = el('li', 'sx' + (s.busy ? ' busy' : '')), dot = el('span', 'dot');
       dot.setAttribute('aria-hidden', 'true');
-      if (s.busy) li.style.setProperty('--run', `rgb(${hue(s)})`);
+      if (s.busy) setRun(li, hue(s));
       const st = el('span', 'st num', s.cloud ? `Cloud · ${ago(s.last)}` : `${STATUS[s.status] || (s.busy ? 'Working' : 'Idle')} · ${ago(s.since || s.last)}`);
       if (s.cloud) st.title = `Its latest message came in ${ago(s.last) === 'just now' ? 'just now' : ago(s.last) + ' ago'}`;
       li.append(dot, el('span', 'nm', s.name), st);
       if (s.busy) { // what it is doing this moment
         const d = el('span', 'doing');
-        if (s.cloud) { // short in the row; the reason on hover
+        if (s.cloud && !s.steps) { // short in the row; the reason on hover
           const w = el('span', 'what', 'Runs in the cloud');
-          d.title = 'Its steps are not on this machine, so the tools and skills it uses do not show here';
+          d.title = 'Its steps show here while the Claude app on this machine has it open';
           d.append(w);
         }
         else if (s.tool) {
@@ -1339,13 +1792,14 @@ void main() {
       }
     }
   }
+  function setText(node, t) { if (node.textContent !== t) node.textContent = t; } // unchanged text is left alone
   function renderRun(i) { // the card says whether the skill runs now, and in which session
     const r = $('cRun'), who = runBy.get(i);
-    r.hidden = feed !== 'on';
+    if (r.hidden !== (feed !== 'on')) r.hidden = feed !== 'on';
     r.classList.toggle('on', !!who);
-    if (who) r.style.setProperty('--run', `rgb(${TINT[i]})`); else r.style.removeProperty('--run');
+    if (who) setRun(r, TINT[i]); else { r.style.removeProperty('--run'); r.style.removeProperty('--run-ink'); }
     if (i === sel) setTone(i);
-    $('cRunText').textContent = who ? `In use in ${who.join(', ')}` : 'Not in use';
+    setText($('cRunText'), who ? `In use in ${who.join(', ')}` : 'Not in use');
   }
   function setFeed(f) {
     feed = f;
@@ -1531,8 +1985,10 @@ void main() {
     if ((i < 0 || i === sel) && hov >= 0) hideTip();
     cv.classList.toggle('hot', g >= 0 || i >= 0);
     if (i >= 0 && i !== sel && i !== hov) {
+      const fresh = tip.hidden || tipGoing; // popping up, or bumping on to the next dot
       hov = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = glabel(gp(i)) + (RUN[i] ? ' · running' : '');
       tip.hidden = false; dirty = true;
+      bumpTip(fresh);
     }
   }
   const ptrs = new Map();
@@ -1688,11 +2144,13 @@ void main() {
   }
   function renderRel(i) { // its closest skills as chips, in its session's colour while one of them runs
     const list = $('cRelList'), rel = related(i), had = list.contains(document.activeElement);
-    list.replaceChildren();
-    for (const j of rel.slice(0, 8)) list.append(skillChip(j, !!RUN[j], glabel(gp(j)) + (RUN[j] ? ' · running' : '')));
-    $('cRelTitle').textContent = rel.length > 8 ? `Related · ${rel.length}` : 'Related';
-    $('cRel').hidden = !rel.length;
-    if (had) card.focus({ preventScroll: true });
+    const chips = rel.slice(0, 8).map(j => skillChip(j, !!RUN[j], glabel(gp(j)) + (RUN[j] ? ' · running' : '')));
+    if (chips.map(b => b.outerHTML).join('') !== list.innerHTML) { // the live feed asks every second: only a change is drawn
+      list.replaceChildren(...chips);
+      if (had) card.focus({ preventScroll: true });
+    }
+    setText($('cRelTitle'), rel.length > 8 ? `Related · ${rel.length}` : 'Related');
+    if ($('cRel').hidden !== !rel.length) $('cRel').hidden = !rel.length;
   }
   function select(i, go, from) {
     const inside = card.contains(document.activeElement);
@@ -1704,6 +2162,7 @@ void main() {
       returnTo = null;
       return;
     }
+    if (!card.hidden) wave.hold(); // the contents about to change stay in view as a picture, and go from there
     const g = gp(i);
     $('cName').textContent = nm(i);
     $('cSub').textContent = `${glabel(g)} · ${groups[g].source}`;
@@ -1711,7 +2170,8 @@ void main() {
     $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
     setTone(i);
     const opening = card.hidden || wave.closing;
-    if (card.hidden) { card.hidden = false; card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); rim.draw(true); }
+    if (opening) { cardSide = 0; cross = null; } // a card that opens picks its side afresh
+    if (card.hidden) { card.hidden = false; rim.draw(true); }
     else rim.draw();
     lead.classList.remove('draw', 'back'); void lead.getBoundingClientRect(); lead.classList.add('draw'); // the leader draws out again
     fitDesc(); measureCard(); placeCard();
@@ -1738,8 +2198,28 @@ void main() {
   }
 
   // ---------- search: a skill by its name or words in its description, or a group ----------
+  // A block opening or shutting by its height, so what is in it shows as the room for it opens. It starts from wherever
+  // it is, so a second click mid-way turns it round; it shuts quicker than it opens, and with reduced motion at once.
+  // shut: the block's style when shut, as { height: '0px', opacity: 0 }; done: called once it has come to rest.
+  const ROLL = 'cubic-bezier(.32, .72, 0, 1)'; // as --roll
+  function unroll(el, open, shut, ms, done, glass = el) { // glass: the pane whose size this moves
+    const cur = el.getAnimations().find(a => a.id === 'unroll'), cs = getComputedStyle(el), keys = Object.keys(shut), from = {};
+    for (const k of keys) from[k] = cur || !el.hidden ? cs[k] : shut[k];
+    if (cur) cur.cancel();
+    el.hidden = false; el.style.overflow = 'hidden'; // nothing in it sticks out while it moves
+    el.style.pointerEvents = open ? '' : 'none'; // what is going away can't be picked
+    let to = shut;
+    if (open) { const now = getComputedStyle(el); to = {}; for (const k of keys) to[k] = now[k]; }
+    const lens = RM ? null : lensOf.get(glass); // its lens lets go while it moves and settles once it rests
+    const end = () => { if (!open) el.hidden = true; el.style.overflow = ''; el.style.pointerEvents = ''; if (lens) lens.release(); if (done) done(); };
+    if (RM) { end(); return; }
+    if (lens) lens.hold(glass.offsetWidth, Math.max(glass.offsetHeight, innerHeight));
+    const a = el.animate([from, to], { id: 'unroll', duration: ms, fill: 'forwards', easing: ROLL });
+    a.onfinish = () => { a.cancel(); end(); };
+  }
+
   const q = $('q'), res = $('results');
-  let hits = [], hitAt = -1;
+  let hits = [], hitAt = -1, resOpen = false;
   function findHits(v) {
     v = v.trim().toLowerCase();
     if (!v) return [];
@@ -1765,21 +2245,27 @@ void main() {
       li.id = 'hit' + n; li.setAttribute('role', 'option');
       if (h.at >= 0) name.append(h.name.slice(0, h.at), el('mark', '', h.name.slice(h.at, h.at + h.len)), h.name.slice(h.at + h.len));
       else name.textContent = h.name;
-      if (h.i !== undefined && RUN[h.i]) { li.classList.add('on'); li.style.setProperty('--run', `rgb(${TINT[h.i]})`); }
+      if (h.i !== undefined && RUN[h.i]) { li.classList.add('on'); setRun(li, TINT[h.i]); }
       li.append(name, el('span', 'g', h.g !== undefined ? `Group · ${plural(gSize[h.g])}` : glabel(gp(h.i)) + (h.at < 0 ? ' · in description' : '')));
       li.addEventListener('pointerdown', e => { e.preventDefault(); pickHit(n); });
       li.addEventListener('pointermove', () => { if (hitAt !== n) { hitAt = n; markHit(); } });
       res.append(li);
     });
     if (!hits.length) { const li = el('li', 'empty', 'No skill or group matches'); li.setAttribute('aria-disabled', 'true'); res.append(li); }
-    const open = !!q.value.trim() && document.activeElement === q;
-    res.hidden = !open; q.setAttribute('aria-expanded', String(open));
+    showResults(!!q.value.trim() && document.activeElement === q);
     markHit();
+  }
+  function showResults(open) { // the list unfolds from under the bar as the sessions panel does, and folds back quicker
+    q.setAttribute('aria-expanded', String(open));
+    const opening = resOpen && res.getAnimations().some(a => a.id === 'unroll' && a.playState === 'running');
+    if (open === resOpen && !(open && opening)) return; // as it was; one still opening goes on to its new height
+    resOpen = open;
+    unroll(res, open, { height: '0px', opacity: 0 }, open ? 420 : 260, () => { if (resOpen) markHit(); });
   }
   function markHit() {
     hits.forEach((h, n) => { const li = $('hit' + n); if (li) li.setAttribute('aria-selected', String(n === hitAt)); });
     const cur = hitAt >= 0 ? $('hit' + hitAt) : null;
-    if (cur) { q.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); }
+    if (cur) { q.setAttribute('aria-activedescendant', cur.id); if (!res.getAnimations().length) cur.scrollIntoView({ block: 'nearest' }); }
     else q.removeAttribute('aria-activedescendant');
   }
   function pickHit(n) {
@@ -1792,7 +2278,7 @@ void main() {
   }
   q.addEventListener('input', () => { hits = findHits(q.value); hitAt = hits.length ? 0 : -1; showHits(); });
   q.addEventListener('focus', () => { if (q.value.trim()) { hits = findHits(q.value); showHits(); } });
-  q.addEventListener('blur', () => { res.hidden = true; q.setAttribute('aria-expanded', 'false'); });
+  q.addEventListener('blur', () => showResults(false));
   q.addEventListener('keydown', e => {
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
       e.preventDefault(); hitAt = (hitAt + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; markHit();
@@ -1818,70 +2304,166 @@ void main() {
   }
 
   // Liquid glass bends light at its edges like a lens: near the rim, what lies behind is pulled in towards the middle and
-  // seen magnified, while the middle stays clear. A map for each panel says how far each point is pushed (red sideways,
+  // seen magnified, while the middle stays clear. The bend grows from nothing at the very rim and dies away again before
+  // the middle, and it never folds over, so whatever slides in under the glass is never hidden, doubled or made to jump:
+  // it stretches as it comes in and settles. A map for each panel says how far each point is pushed (red sideways,
   // green up and down); it is drawn again whenever the panel changes size. Only Chromium can bend what lies behind an
   // element; elsewhere the panels keep the plain blur.
+  const LENS_K = 4; // how strong the bend is: the edge magnifies up to about 4 times; past 5.2 it would fold
   const LENS_OK = !!window.chrome && CSS.supports('backdrop-filter', 'url(#a) blur(1px)');
+  // A map is worked out only along the edges (the middle moves nothing), once for each size, and turned into an image
+  // off the main thread: made all at once as a panel opened, it held up the opening's first frames.
+  const LENS_MAPS = new Map(), LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
   function lensMap(w, h, rad, band) {
+    const key = `${w}x${h}x${rad}x${band}`;
+    let p = LENS_MAPS.get(key);
+    if (p) return p;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data, hw = w / 2, hh = h / 2, r = Math.min(rad, hw, hh);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const px = x + .5 - hw, py = y + .5 - hh, qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
-      let nx, ny, dist; // the way out through the nearest edge, and how far inside it the point lies
-      if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = qx / l; ny = qy / l; dist = r - l; }
-      else if (qx > qy) { nx = 1; ny = 0; dist = r - qx; } else { nx = 0; ny = 1; dist = r - qy; }
-      nx *= Math.sign(px) || 1; ny *= Math.sign(py) || 1;
-      const t = clamp(1 - dist / band, 0, 1), a = t * t * (3 - 2 * t), o = (y * w + x) * 4;
-      d[o] = 128 + nx * a * 127; d[o + 1] = 128 + ny * a * 127; d[o + 2] = 128; d[o + 3] = 255;
+    new Uint32Array(d.buffer).fill(LE ? 0xff808080 : 0x808080ff); // mid-grey: nothing moves
+    const e = Math.ceil(Math.max(band, r)) + 1, skip = w - e > e;
+    for (let y = 0; y < h; y++) {
+      const mid = skip && y >= e && y < h - e;
+      for (let x = 0; x < w; x++) {
+        if (mid && x === e) { x = w - e - 1; continue; } // past the middle of the row
+        const px = x + .5 - hw, py = y + .5 - hh, qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
+        let nx, ny, dist; // the way out through the nearest edge, and how far inside it the point lies
+        if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = qx / l; ny = qy / l; dist = r - l; }
+        else if (qx > qy) { nx = 1; ny = 0; dist = r - qx; } else { nx = 0; ny = 1; dist = r - qy; }
+        nx *= Math.sign(px) || 1; ny *= Math.sign(py) || 1;
+        // how far in a point is, 0 at the rim and 1 at the band's inner end, and the push there, largest halfway: it is
+        // taken from that much nearer the rim, LENS_K * band * u^2 (1 - u)^2 pixels, which is 0 and flat at both ends
+        const u = clamp(dist / band, 0, 1), a = 16 * u * u * (1 - u) * (1 - u), o = (y * w + x) * 4;
+        d[o] = 128 + nx * a * 127; d[o + 1] = 128 + ny * a * 127; d[o + 2] = 128; d[o + 3] = 255;
+      }
     }
     g.putImageData(img, 0, 0);
-    return c.toDataURL();
+    p = new Promise(res => {
+      const now = () => res(c.toDataURL());
+      c.toBlob(b => { if (!b) return now(); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = now; fr.readAsDataURL(b); });
+    });
+    if (LENS_MAPS.size >= 48) LENS_MAPS.delete(LENS_MAPS.keys().next().value);
+    LENS_MAPS.set(key, p);
+    return p;
   }
+  const lensFx = []; // each lens panel's filter, set again when the theme changes what glass does to what is behind it
+  const lensOf = new WeakMap(); // each lens panel's hold and release, for while it opens or folds
+  const glassFx = () => getComputedStyle(document.documentElement).getPropertyValue('--glass-fx').trim() || 'saturate(190%) brightness(1.06)';
   if (LENS_OK) {
     const NS = 'http://www.w3.org/2000/svg', defs = document.createElementNS(NS, 'svg');
     defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.setAttribute('aria-hidden', 'true');
     defs.style.position = 'absolute'; document.body.append(defs);
     document.querySelectorAll('.glass').forEach((el, n) => {
       const id = 'lens' + n, f = document.createElementNS(NS, 'filter'), im = document.createElementNS(NS, 'feImage');
-      const dm = document.createElementNS(NS, 'feDisplacementMap');
+      const dm = document.createElementNS(NS, 'feDisplacementMap'), fl = document.createElementNS(NS, 'feFlood');
+      const mg = document.createElementNS(NS, 'feMerge'), mA = document.createElementNS(NS, 'feMergeNode'), mB = document.createElementNS(NS, 'feMergeNode');
       f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB'); f.setAttribute('filterUnits', 'userSpaceOnUse');
       f.setAttribute('x', '0'); f.setAttribute('y', '0');
-      im.setAttribute('x', '0'); im.setAttribute('y', '0'); im.setAttribute('result', 'map'); im.setAttribute('preserveAspectRatio', 'none');
+      fl.setAttribute('flood-color', 'rgb(128, 128, 128)'); fl.setAttribute('result', 'still'); // mid-grey: where the map doesn't reach, nothing moves
+      im.setAttribute('x', '0'); im.setAttribute('y', '0'); im.setAttribute('result', 'bend'); im.setAttribute('preserveAspectRatio', 'none');
+      mA.setAttribute('in', 'still'); mB.setAttribute('in', 'bend'); mg.setAttribute('result', 'map'); mg.append(mA, mB);
       dm.setAttribute('in', 'SourceGraphic'); dm.setAttribute('in2', 'map');
       dm.setAttribute('xChannelSelector', 'R'); dm.setAttribute('yChannelSelector', 'G');
-      f.append(im, dm); defs.append(f);
-      let last = '';
+      f.append(fl, im, mg, dm); defs.append(f);
+      let last = '', on = false, held = false, settle = false, tw = 0;
+      const bl = getComputedStyle(el).getPropertyValue('--glass-blur').trim() || '2.5px';
+      const fx = v => { el.style.backdropFilter = `url(#${id}) blur(${bl}) ${v}`; };
+      const bendTo = (to, ms) => { // the bend's strength, eased
+        cancelAnimationFrame(tw);
+        const from = parseFloat(dm.getAttribute('scale')) || 0, t0 = performance.now();
+        if (RM || ms <= 0 || from === to) { dm.setAttribute('scale', to.toFixed(2)); return; }
+        const tick = now => {
+          const u = clamp((now - t0) / ms, 0, 1);
+          dm.setAttribute('scale', (from + (to - from) * (1 - (1 - u) ** 3)).toFixed(2));
+          if (u < 1) tw = requestAnimationFrame(tick);
+        };
+        tw = requestAnimationFrame(tick);
+      };
       const draw = () => {
+        if (held) return; // a pane on the move keeps its filter until it rests
         const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight), key = w + 'x' + h;
         if (!w || !h || key === last) return;
         last = key;
         const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, band = Math.min(22, h / 2);
+        const bend = band * LENS_K / 8; // positive: take from nearer the rim, so the edge magnifies
+        // the filter takes the new size at once, with the old map stretched to it until the new one comes a moment later;
+        // coming to rest, the bend stays out until the map for the new size is in, then eases back
         f.setAttribute('width', w); f.setAttribute('height', h); im.setAttribute('width', w); im.setAttribute('height', h);
-        im.setAttribute('href', lensMap(w, h, rad, band));
-        dm.setAttribute('scale', String(-Math.round(band * 1.5))); // negative: take from further in, so the edge magnifies
-        const bl = getComputedStyle(el).getPropertyValue('--glass-blur').trim() || '2.5px';
-        el.style.backdropFilter = `url(#${id}) blur(${bl}) saturate(190%) brightness(1.06)`;
+        bendTo(settle ? 0 : bend, 0);
+        setTimeout(() => { // after this frame
+          if (last !== key || held) return;
+          lensMap(w, h, rad, band).then(url => {
+            if (last !== key || held) return; // its size changed again, or it moves again, meanwhile
+            im.setAttribute('href', url);
+            if (settle) { settle = false; bendTo(bend, 260); }
+            if (!on) { on = true; lensFx.push(fx); fx(glassFx()); }
+          });
+        });
       };
+      // While a pane opens or folds, its bend eases out in a moment and the filter covers all the room the pane will take;
+      // once it rests, the bend for its new size eases back in. A map made afresh for every frame of the move came a frame
+      // or two late and stretched meanwhile, so what showed through the edges shook as the pane moved.
+      lensOf.set(el, {
+        hold: (w, h) => {
+          held = true;
+          f.setAttribute('width', Math.max(w, +f.getAttribute('width') || 0)); f.setAttribute('height', Math.max(h, +f.getAttribute('height') || 0));
+          bendTo(0, 110);
+        },
+        release: () => { if (!held) return; held = false; settle = true; last = ''; draw(); },
+      });
       new ResizeObserver(draw).observe(el); draw();
     });
   }
-  for (const g of document.querySelectorAll('.glass')) { // the glint on a glass panel follows the pointer across it
-    g.addEventListener('pointermove', e => {
-      const r = g.getBoundingClientRect();
-      g.style.setProperty('--gx', `${(e.clientX - r.left).toFixed(0)}px`); g.style.setProperty('--gy', `${(e.clientY - r.top).toFixed(0)}px`);
-    });
-    g.addEventListener('pointerleave', () => { g.style.removeProperty('--gx'); g.style.removeProperty('--gy'); });
+
+  // ---------- the theme: light, or dark with light and ink swapped, remembered for the next visit ----------
+  const THEME_KEY = 'skill-net-theme', themeBtn = $('themeBtn');
+  function applyTheme(dark) {
+    const was = RUNC;
+    DARK = dark; document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    palette(); shades(); dropSprites(); paintSky();
+    for (let i = 0; i < N; i++) if (TINT[i] === was) TINT[i] = RUNC; // what showed in the old ink takes the new one
+    for (const m of impulses) if (m.c === was) m.c = RUNC;
+    const v = glassFx(); for (const f of lensFx) f(v);
+    themeBtn.setAttribute('aria-pressed', String(dark));
+    if (sel >= 0) { setTone(sel); renderRel(sel); renderRun(sel); rim.draw(); staleCard(); }
+    for (const r of paneRims) { r.tone = inkTone(); r.draw(); }
+    shownKey = ''; renderSessions();
+    dirty = true; if (ready) draw(performance.now()); // the new colours are in place for the reveal's first frame
   }
+  themeBtn.setAttribute('aria-pressed', String(DARK));
+  themeBtn.addEventListener('click', () => { // the new theme opens out from the button in a circle
+    const dark = !DARK;
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) { /* no storage: for this visit only */ }
+    if (!document.startViewTransition || RM) { applyTheme(dark); return; }
+    const r = themeBtn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(() => applyTheme(dark)).ready.then(() => {
+      document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+        { duration: 560, easing: 'cubic-bezier(.2, .7, .2, 1)', pseudoElement: '::view-transition-new(root)' });
+    }, () => {});
+  });
 
   const FOLD_KEY = 'skill-net-sessions-folded';
-  function foldSessions(fold) { // the panel down to its title bar, and the next visit opens it the same way
-    $('sessions').classList.toggle('folded', fold); $('sxBody').hidden = fold;
-    const b = $('sxFold'), say = fold ? 'Show the sessions' : 'Hide the sessions';
+  // The panel down to its title bar, and the next visit opens it the same way. Its list rolls up into the bar as its corners
+  // round into a pill's ends and the arrow turns, and rolls out again; on opening the page it is put in place, unmoving.
+  function foldSessions(fold, now) {
+    const p = $('sessions'), body = $('sxBody'), b = $('sxFold'), say = fold ? 'Show the sessions' : 'Hide the sessions';
+    if (now) p.classList.add('instant');
+    p.classList.toggle('folded', fold);
     b.setAttribute('aria-expanded', String(!fold)); b.setAttribute('aria-label', say); b.title = say;
+    if (now) { body.hidden = fold; void p.offsetWidth; p.classList.remove('instant'); }
+    else {
+      const rim0 = paneRims[0]; rim0.live = true; // its rim draws every frame while the panel moves, so its edge keeps up
+      unroll(body, !fold, { height: '0px', marginTop: '0px', borderTopWidth: '0px', opacity: 0 }, fold ? 380 : 520,
+        () => { rim0.live = false; rim0.r = 0; rim0.draw(); }, p); // and takes the corners as they end up
+    }
     try { localStorage.setItem(FOLD_KEY, fold ? '1' : '0'); } catch (e) { /* no storage: it opens next time */ }
   }
-  $('sxFold').addEventListener('click', () => foldSessions(!$('sxBody').hidden));
-  try { if (localStorage.getItem(FOLD_KEY) === '1') foldSessions(true); } catch (e) { /* no storage */ }
+  $('sxFold').addEventListener('click', () => foldSessions(!$('sessions').classList.contains('folded')));
+  // a click on these leaves the focus where it was, so no ring stays round the button afterwards and the next key
+  // (Space runs or pauses the network) doesn't press it again; from the keyboard, with Tab, they still take the focus
+  for (const b of [$('sxFold'), themeBtn, $('fcClear')]) b.addEventListener('pointerdown', e => e.preventDefault());
+  try { if (localStorage.getItem(FOLD_KEY) === '1') foldSessions(true, true); } catch (e) { /* no storage */ }
 
   $('cClose').addEventListener('click', () => select(-1));
   $('cMore').addEventListener('click', () => {
