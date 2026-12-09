@@ -84,7 +84,7 @@
   /* the Claude sessions on this machine, each working one in its own colour; it folds to its title bar */
   .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; /* folded: 40px, as tall as search */
     display: flex; flex-direction: column; max-height: calc(100dvh - 40px); /* open, as long as its list, to the window's foot at most */
-    transition-property: border-radius, corner-shape; transition-duration: .52s; transition-timing-function: var(--roll); }
+    transition-property: border-radius, corner-shape; transition-duration: .3s; transition-timing-function: var(--out); }
   /* liquid glass, as Apple draws it: a clear pane that blurs and brightens what is behind it, a thin bright rim that
      catches the light at the top and fades along the sides, a soft shadow, and a faint still sheen near the top left.
      No outline round the outside: the rim is the glass's only edge */
@@ -120,9 +120,14 @@
   /* folded, the panel is a pill like the search bar, with round ends, and its button a circle round the same centre as
      the end it sits in (the button's 14px radius, the panel's padding and rim, 20px in all). 20px is half its height, so
      its corners turn smoothly between the two as it folds and opens, a little quicker shutting than opening */
-  .sessions.folded { border-radius: 20px; corner-shape: round; transition-duration: .38s; }
+  .sessions.folded { border-radius: 20px; corner-shape: round; transition-delay: .28s; } /* folding: as it draws up into the bar */
+  /* while it comes or goes as a skill card does, the GPU draws its list from a picture, and the page's copy takes over after */
+  .sessions.revealing > .sx-body { opacity: 0; }
+  .sessions.handoff > .sx-body { transition: opacity .1s linear; }
   .sessions.folded .sx-fold { border-radius: 50%; corner-shape: round; }
-  .sx-body { display: flex; flex-direction: column; min-height: 0; margin-top: 4px; border-top: 1px solid var(--line-2); }
+  .sx-body { display: flex; flex-direction: column; min-height: 0; }
+  /* its rule under the title bar is inside it, so nothing in it moves as it opens or shuts: there is only more or less of it */
+  .sx-body::before { content: ""; flex: none; box-sizing: border-box; height: 5px; border-bottom: 1px solid var(--line-2); }
   .sx-list { flex: 0 1 auto; min-height: 0; list-style: none; margin: 0; padding: 0; overflow: auto; } /* scrolls only past the window's foot */
   .sx { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 8px; }
   .sx + .sx { border-top: 1px solid var(--line-2); }
@@ -132,8 +137,8 @@
   .sx.busy .nm { color: var(--ink); }
   .sx .st { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
   .sx.busy .st { color: var(--ink-2); }
-  .doing { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; font-size: 11.5px;
-    color: var(--ink-2); }
+  .doing { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; min-width: 0; height: 17px; margin-top: 2px;
+    font-size: 11.5px; color: var(--ink-2); } /* as tall with a tool's tag as without, so the rows below never shift */
   .doing .tool { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wash-2); color: var(--ink); font: 500 10.5px/16px var(--mono); }
   .doing .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 5px; }
@@ -1355,7 +1360,7 @@ void main() {
       gl.viewport(0, 0, pw, ph); gl.useProgram(pr);
       gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph); gl.uniform2f(U.uTexSize, st.texW || w, st.texH || h);
       gl.uniform2f(U.uOldSize, st.oldW || w, st.oldH || h); gl.uniform1f(U.uOldOn, st.old ? st.oldOn : 0); gl.uniform1f(U.uOldP, st.oldProg);
-      if (!st.r) { // the inside of the rim: the pane's corner less its border, and how it curves, read again only when its size changes
+      if (!st.r || st.live) { // the inside of the rim: the pane's corner less its border, and how it curves, read again when its size changes and while it moves
         const cs = getComputedStyle(host);
         st.r = Math.max(1, (parseFloat(cs.borderTopLeftRadius) || 0) - host.clientLeft);
         // superellipse(k) is |x|^n + |y|^n = 1 with n = 2^k: round 2, squircle 4, and the shapes between as a corner turns
@@ -1418,7 +1423,6 @@ void main() {
     const w = card.clientWidth, h = card.clientHeight, ow = card.offsetWidth, oh = card.offsetHeight;
     if (!w || !h) return Promise.resolve(null);
     const gen = snapFor = cardGen();
-    const dpr = Math.min(devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     const cl = card.cloneNode(true);
     cl.querySelector('.rimgl')?.remove();
     cl.removeAttribute('hidden'); cl.classList.remove('revealing', 'handoff', 'entering', 'closing');
@@ -1431,9 +1435,16 @@ void main() {
       'backdrop-filter:none!important}.card::before,.card::after{display:none!important}.card .x{visibility:hidden!important}' +
       `.card,.card *{transition:none!important;animation:none!important}.card .desc.open{max-height:${desc.clientHeight}px!important}` +
       (top ? `.card .desc.open{overflow:hidden!important}.card .desc.open::before{content:"";display:block;margin-top:-${top}px}` : '');
+    return paintPane(cl, fix, card).then(cv => ({ cv, w, h, gen }), () => { if (snapFor === gen) snapFor = -1; return null; });
+  }
+  // cl, a copy of a pane, laid out by the page's style sheet and fix at the pane's size now and painted on a canvas: a
+  // picture of the inside of the pane, less its border
+  function paintPane(cl, fix, pane) {
+    const w = pane.clientWidth, h = pane.clientHeight, ow = pane.offsetWidth, oh = pane.offsetHeight;
+    const dpr = Math.min(devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     const css = (PAGE_CSS + fix).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="0 0 ${w} ${h}" data-theme="${DARK ? 'dark' : 'light'}">` +
-      `<foreignObject x="${-card.clientLeft}" y="${-card.clientTop}" width="${ow}" height="${oh}">` +
+      `<foreignObject x="${-pane.clientLeft}" y="${-pane.clientTop}" width="${ow}" height="${oh}">` +
       `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${ow}px;height:${oh}px;font:13px/1.45 var(--font);color:var(--ink)">` +
       `<style>${css}</style>${new XMLSerializer().serializeToString(cl)}</div></foreignObject></svg>`;
     const img = new Image();
@@ -1441,8 +1452,8 @@ void main() {
     return img.decode().then(() => {
       const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
       cv.getContext('2d').drawImage(img, 0, 0, pw, ph);
-      return { cv, w, h, gen };
-    }, () => { if (snapFor === gen) snapFor = -1; return null; });
+      return cv;
+    });
   }
   // How the card comes and goes, measured frame by frame on the cable cards of gob.uixninja.com, whose times are given
   // here; the page plays each of them PACE times as long, a little slower. Opening, the glass fades
@@ -2202,10 +2213,10 @@ void main() {
   // it is, so a second click mid-way turns it round; it shuts quicker than it opens, and with reduced motion at once.
   // shut: the block's style when shut, as { height: '0px', opacity: 0 }; done: called once it has come to rest.
   const ROLL = 'cubic-bezier(.32, .72, 0, 1)'; // as --roll
-  function unroll(el, open, shut, ms, done, glass = el) { // glass: the pane whose size this moves
+  function unroll(el, open, shut, ms, done, glass = el, ease = ROLL) { // glass: the pane whose size this moves
     const cur = el.getAnimations().find(a => a.id === 'unroll'), cs = getComputedStyle(el), keys = Object.keys(shut), from = {};
     for (const k of keys) from[k] = cur || !el.hidden ? cs[k] : shut[k];
-    if (cur) cur.cancel();
+    if (cur) { cur.onfinish = null; cur.cancel(); } // one that has just ended doesn't finish after this one began
     el.hidden = false; el.style.overflow = 'hidden'; // nothing in it sticks out while it moves
     el.style.pointerEvents = open ? '' : 'none'; // what is going away can't be picked
     let to = shut;
@@ -2214,7 +2225,7 @@ void main() {
     const end = () => { if (!open) el.hidden = true; el.style.overflow = ''; el.style.pointerEvents = ''; if (lens) lens.release(); if (done) done(); };
     if (RM) { end(); return; }
     if (lens) lens.hold(glass.offsetWidth, Math.max(glass.offsetHeight, innerHeight));
-    const a = el.animate([from, to], { id: 'unroll', duration: ms, fill: 'forwards', easing: ROLL });
+    const a = el.animate([from, to], { id: 'unroll', duration: ms, fill: 'forwards', easing: ease });
     a.onfinish = () => { a.cancel(); end(); };
   }
 
@@ -2444,19 +2455,108 @@ void main() {
   });
 
   const FOLD_KEY = 'skill-net-sessions-folded';
-  // The panel down to its title bar, and the next visit opens it the same way. Its list rolls up into the bar as its corners
-  // round into a pill's ends and the arrow turns, and rolls out again; on opening the page it is put in place, unmoving.
+  // The sessions panel comes out of its title bar and goes back into it as a skill card comes and goes (see wave), at the
+  // card's pace. Opening, its glass grows out of the bar in a moment while a front of light crosses it from the button's
+  // side, and the list comes into focus behind the front, drawn on the GPU from a picture of it, until the page's own copy
+  // takes over. Folding, the light gathers in the rim, the front goes back the way it came with the list going out of
+  // focus ahead of it, and the glass draws up into the bar. Nothing in the list moves meanwhile.
+  const sxPop = (() => {
+    const p = $('sessions'), body = $('sxBody'), rim = paneRims[0];
+    const outCubic = u => 1 - (1 - u) ** 3, smooth = u => u * u * (3 - 2 * u);
+    const PACE = 1.4, ms = t => t * PACE, rv = t => ms(t) * 1.5; // the skill card's times
+    const GROW = 'cubic-bezier(.16, 1, .3, 1)', SHUT = 'cubic-bezier(.5, 0, .2, 1)';
+    const wait = t => new Promise(r => setTimeout(r, t));
+    let token = 0;
+    function snap() { // a picture of its list at the size the panel has now, without the title bar, which stays as it is
+      const w = p.clientWidth, h = p.clientHeight, ul = $('sxList'), top = Math.round(ul.scrollTop);
+      if (!w || !h) return Promise.resolve(null);
+      const cl = p.cloneNode(true);
+      cl.querySelector('.rimgl')?.remove();
+      cl.classList.remove('folded', 'revealing', 'handoff', 'instant');
+      const fix = '.sessions{position:absolute!important;left:0!important;top:0!important;margin:0!important;transform:none!important;' +
+        `opacity:1!important;width:${p.offsetWidth}px!important;height:${p.offsetHeight}px!important;max-height:none!important;` +
+        'background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}' +
+        '.sessions::before,.sessions::after{display:none!important}.sessions .sx-head{visibility:hidden!important}' +
+        '.sessions,.sessions *{transition:none!important;animation:none!important}' +
+        `.sessions .sx-list{max-height:none!important;height:${ul.clientHeight}px!important;overflow:hidden!important}` +
+        (top ? `.sessions .sx-list::before{content:"";display:block;margin-top:-${top}px}` : '');
+      return paintPane(cl, fix, p).then(cv => ({ cv, w, h, gen: -1 }), () => null);
+    }
+    function settle(me) { // the page's own copy takes over from the picture
+      if (me !== token) return;
+      p.classList.add('handoff'); p.classList.remove('revealing');
+      rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450));
+      rim.tween('texOn', 0, 60, u => u, 110); // the copy fades in over the picture, and the picture goes once it is in
+      setTimeout(() => { if (me === token) { p.classList.remove('handoff'); rim.live = false; rim.r = 0; rim.draw(); } }, 200);
+    }
+    function folded(me) { // the bar is all that shows, with its rim as before
+      if (me !== token) return;
+      p.classList.remove('revealing', 'handoff');
+      rim.set('texOn', 0); rim.set('halo', 0); rim.set('flash', 0); rim.set('prog', 0);
+      rim.live = false; rim.r = 0; rim.draw();
+    }
+    async function open() {
+      const me = ++token, on = p.classList.contains('revealing') && rim.texOn > .5; // opened again as it went: on from there
+      rim.live = true; rim.dir = -1; // its rim draws every frame meanwhile; the front comes from the button, at the right
+      p.classList.remove('handoff'); p.classList.add('revealing');
+      let pic = null;
+      if (!on) { const was = body.hidden; body.hidden = false; pic = snap(); body.hidden = was; } // laid out open for the picture
+      unroll(body, true, { height: '0px' }, 240, null, p, GROW); // the glass grows out of the bar
+      if (on) rim.set('halo', 1);
+      else {
+        rim.set('prog', 0); rim.set('texOn', 0); rim.set('halo', 1); rim.tween('flash', 0, ms(120));
+        const s = await Promise.race([pic, wait(120)]);
+        if (me !== token) return;
+        if (s) { rim.setPicture(s); rim.set('texOn', 1); }
+        else if (s === undefined) pic.then(v => { if (me === token && v && p.classList.contains('revealing') && rim.setPicture(v)) rim.tween('texOn', 1, rv(80)); });
+        else { settle(me); return; } // no picture: the page's copy fades in instead
+      }
+      const left = 1 - rim.prog;
+      rim.tween('flash', .5, rv(200), outCubic, rv(60) * left); // the rim flares where the front passes
+      rim.tween('prog', 1, rv(300) * left);
+      rim.tween('halo', 0, rv(50), smooth, rv(35) * left); // the light dims from halfway across and is gone before the far side
+      await wait(rv(330) * left);
+      settle(me);
+    }
+    async function close() {
+      const me = ++token, held = p.classList.contains('revealing') && rim.texOn > .5; // still coming in: its picture is drawn
+      rim.live = true; rim.dir = -1;
+      rim.tween('flash', 1, ms(130), outCubic); // the light gathers in the rim
+      const pic = held ? null : snap(); // a picture of the list as it is, which the gathering gives the time for
+      await wait(ms(130));
+      if (me !== token) return;
+      let ok = held;
+      if (!ok) {
+        const s = await Promise.race([pic, wait(60)]);
+        if (me !== token) return;
+        ok = !!s && rim.setPicture(s);
+      }
+      if (!ok) { // no picture: the list fades as it rolls up
+        rim.tween('flash', 0, ms(200));
+        unroll(body, false, { height: '0px', opacity: 0 }, 300, () => folded(me), p, SHUT);
+        return;
+      }
+      if (!held) { p.classList.remove('handoff'); p.classList.add('revealing'); rim.set('prog', 1); rim.set('texOn', 1); }
+      const back = ms(265) * rim.prog; // the front goes back, slowly at first, and the gathered light with it
+      rim.set('halo', 1);
+      rim.tween('prog', 0, back);
+      rim.tween('flash', 0, back, smooth);
+      rim.tween('halo', 0, back * .45, u => u, back * .35); // gone as the glass gets into the bar
+      // and the glass draws up into the bar as the front gets back to the button
+      setTimeout(() => { if (me === token) unroll(body, false, { height: '0px' }, 220, () => folded(me), p, SHUT); }, Math.max(0, back - 220));
+    }
+    return { open, close };
+  })();
+  // The panel down to its title bar, and the next visit opens it the same way; on opening the page it is put in place,
+  // unmoving. Without the GPU, or with less motion wanted, its list rolls up into the bar and out again.
   function foldSessions(fold, now) {
     const p = $('sessions'), body = $('sxBody'), b = $('sxFold'), say = fold ? 'Show the sessions' : 'Hide the sessions';
     if (now) p.classList.add('instant');
-    p.classList.toggle('folded', fold);
+    p.classList.toggle('folded', fold); // its corners round into a pill's ends and the arrow turns
     b.setAttribute('aria-expanded', String(!fold)); b.setAttribute('aria-label', say); b.title = say;
     if (now) { body.hidden = fold; void p.offsetWidth; p.classList.remove('instant'); }
-    else {
-      const rim0 = paneRims[0]; rim0.live = true; // its rim draws every frame while the panel moves, so its edge keeps up
-      unroll(body, !fold, { height: '0px', marginTop: '0px', borderTopWidth: '0px', opacity: 0 }, fold ? 380 : 520,
-        () => { rim0.live = false; rim0.r = 0; rim0.draw(); }, p); // and takes the corners as they end up
-    }
+    else if (!RM && paneRims[0].ok) { if (fold) sxPop.close(); else sxPop.open(); }
+    else unroll(body, !fold, { height: '0px', opacity: 0 }, fold ? 380 : 520, null, p);
     try { localStorage.setItem(FOLD_KEY, fold ? '1' : '0'); } catch (e) { /* no storage: it opens next time */ }
   }
   $('sxFold').addEventListener('click', () => foldSessions(!$('sessions').classList.contains('folded')));
