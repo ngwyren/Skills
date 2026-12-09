@@ -15,6 +15,8 @@ each one is doing. Everything comes from files Claude Code keeps on this machine
 - <claude dir>/projects/<project>/<session id>.jsonl: the session's transcript, and <session id>/subagents/*.jsonl
   for its subagents. A skill is in use from the moment the session calls it (the Skill tool, /name, or reading or
   editing a file in the skill's folder) until the session's turn ends.
+- <Claude app data>/Local Storage/leveldb: the desktop app's web storage, for the few notes it keeps on cloud
+  sessions (see CloudList). What the feed works out from them is kept in CLOUD_STATE, its only file besides LOG.
 
 The server listens on the loopback address only and answers only requests addressed to it by that name, with no
 cross-origin access, so other websites cannot read what the sessions are doing. Standard library only.
@@ -43,7 +45,9 @@ SUB_EVERY = 2000          # ms between looks for new subagent transcripts
 APP_EVERY = 2000          # ms between looks at the desktop app's list of sessions
 RECENT = 6 * 3600 * 1000  # with no session list: transcripts written in the last 6 hours stand for open sessions
 QUIET = 90 * 1000         # with no session list: a session that wrote nothing for this long is not working
-CLOUD_QUIET = 180 * 1000  # a cloud session whose latest message came in longer ago than this is not shown as running
+CLOUD_TAIL = 60 * 1000       # the app notes a cloud session's last message of a turn just after the turn's end
+CLOUD_TURN = 30 * 60 * 1000  # a cloud session not heard from for this long is taken to be done, though no end was seen
+CLOUD_STATE = os.path.join(tempfile.gettempdir(), 'skill-live-cloud.json')  # what the feed knows of cloud turns
 SHOWN = 12                # sessions sent to the page
 FILE_TOOLS = {'Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
 SKILL_DIR = re.compile(r'[\\/]skills[\\/]([^\\/]+)[\\/]', re.I)
@@ -594,23 +598,40 @@ def ldb_table(data):
 
 class CloudList:
     """Cloud sessions, which keep nothing on this machine but a few notes in the desktop app's web storage (a LevelDB
-    folder): when each session's latest message came in, and the titles of the sessions the app went to."""
+    folder). Once the app has a cloud session open it keeps hearing from it, and notes the time of the newest message
+    about once a minute; when a turn ends it keeps the turn's result, or marks the session unread. So a cloud session
+    counts as working from a message the app got from it until its turn is seen to end, or until nothing has come from
+    it for CLOUD_TURN. The titles come from the list of sessions the app went to."""
     PREFIX = b'_https://claude.ai\x00\x01'
-    KEYS = (b'epitaxy:code-session-durability:v1', b'cmdk-navigation-history:')
+    HEARD, UNREAD, RESULT, NAV = (b'epitaxy:code-session-durability:v1', b'epitaxy-unread-v1',
+                                  b'epitaxy-session-result:', b'cmdk-navigation-history:')
+    KEYS = (HEARD, UNREAD, RESULT, NAV)
 
     def __init__(self, base):
         self.dir = os.path.join(base, 'Local Storage', 'leveldb') if base else None
         self.cache, self.titles, self.scan = {}, {}, (-APP_EVERY, [])
+        self.turns, self.saved = {}, None  # session id -> where its turn stands, kept in CLOUD_STATE across restarts
+        try:
+            with open(CLOUD_STATE, encoding='utf-8') as f:
+                j = json.load(f)
+            self.turns = {k: t for k, t in j.items() if self.valid(t)} if isinstance(j, dict) else {}
+        except (OSError, ValueError):
+            pass
+
+    @staticmethod
+    def valid(t):
+        return (isinstance(t, dict) and all(type(t.get(f)) is int for f in ('heard', 'result', 'end', 'since'))
+                and all(type(t.get(f)) is bool for f in ('unread', 'busy')))
 
     @staticmethod
     def text(v):
         return v[1:].decode('utf-16-le' if v[:1] == b'\x00' else 'latin-1')
 
     def read(self, now):
-        """[{'id', 'title', 'last'}]: every cloud session the app has heard from, with when it last did."""
+        """[{'id', 'title', 'since', 'last'}]: the cloud sessions working now, as far as the app's notes tell."""
         if not self.dir or now - self.scan[0] < APP_EVERY:
             return self.scan[1]
-        latest, seen = {}, set()
+        rows, seen = [], set()
         for p in glob.glob(os.path.join(glob.escape(self.dir), '*.ldb')) + glob.glob(os.path.join(glob.escape(self.dir), '*.log')):
             seen.add(p)
             try:
@@ -619,39 +640,93 @@ class CloudList:
                 if not old or old[0] != key:
                     with open(p, 'rb') as f:
                         data = f.read()
-                    rows = ldb_log(data) if p.endswith('.log') else ldb_table(data)
-                    self.cache[p] = (key, [r for r in rows if r[0].startswith(self.PREFIX)
+                    found = ldb_log(data) if p.endswith('.log') else ldb_table(data)
+                    self.cache[p] = (key, [r for r in found if r[0].startswith(self.PREFIX)
                                            and r[0][len(self.PREFIX):].startswith(self.KEYS)])
             except (OSError, ValueError, IndexError):  # being written or compacted: keep what it said before
                 if p not in self.cache:
                     continue
-            for k, seq, v in self.cache[p][1]:
-                if k not in latest or seq > latest[k][0]:
-                    latest[k] = (seq, v)
+            rows += self.cache[p][1]
         for p in [p for p in self.cache if p not in seen]:
             del self.cache[p]
-        heard = {}
-        for k, (_, v) in latest.items():
-            if v is None:
+        rows.sort(key=lambda r: r[1])  # in the order they were written, so the newest of each key comes last
+        heard, notes, results, unread = {}, [], {}, set()
+        for k, seq, v in rows:
+            name = k[len(self.PREFIX):]
+            if name.startswith(self.RESULT):  # only when it was written matters
+                results[name[len(self.RESULT):].decode('latin-1')] = seq
                 continue
             try:
-                j = json.loads(self.text(v))
+                j = json.loads(self.text(v)) if v is not None else None
             except (ValueError, UnicodeDecodeError):
                 continue
-            if k.endswith(self.KEYS[0]) and isinstance(j, dict):
-                heard = j
+            if name == self.HEARD:
+                if isinstance(j, dict):
+                    heard = j
+                    notes.append((seq, j))
+            elif name == self.UNREAD:
+                st = j.get('state') if isinstance(j, dict) else None
+                ids = st.get('unreadIds') if isinstance(st, dict) else None
+                unread = {i for i in ids if isinstance(i, str)} if isinstance(ids, list) else set()
             elif isinstance(j, list):
                 for e in j:
                     sid = str(e.get('key') or '').split(':', 1)[-1] if isinstance(e, dict) else ''
                     if sid.startswith('session_') and isinstance(e.get('title'), str):
                         self.titles[sid] = e['title']
-        out = []
+        out, known = [], set()
         for sid, e in heard.items():
             at = e.get('at') if isinstance(e, dict) else None
-            if sid.startswith('session_') and isinstance(at, (int, float)) and not isinstance(at, bool):
-                out.append({'id': sid, 'title': self.titles.get(sid, ''), 'last': int(at)})
+            if not sid.startswith('session_') or not isinstance(at, (int, float)) or isinstance(at, bool):
+                continue
+            known.add(sid)
+            t = self.follow(sid, int(at), results.get(sid, 0), sid in unread, notes, now)
+            if t['busy']:
+                out.append({'id': sid, 'title': self.titles.get(sid, ''), 'since': t['since'], 'last': t['heard']})
+        for sid in [s for s in self.turns if s not in known]:
+            del self.turns[sid]
+        self.save()
         self.scan = (now, out)
         return out
+
+    def follow(self, sid, heard, result, unread, notes, now):
+        """Where one cloud session's turn stands, from the time of the newest message the app noted (heard), when the
+        turn's result was last written (result, a write number) and whether the app marks it unread."""
+        t = self.turns.get(sid)
+        if t is None:  # nothing remembered: the order of the app's own notes has to tell
+            def at(j):
+                e = j.get(sid)
+                a = e.get('at') if isinstance(e, dict) else None
+                return int(a) if isinstance(a, (int, float)) and not isinstance(a, bool) else None
+            later = [at(j) for s, j in notes if s > result]  # what it noted after the result was last written
+            # the last message of a turn is noted just after the turn's result, so a message only counts as new when it
+            # was first noted later than that
+            busy = len(later) > 1 and later[0] != heard and not unread and now - heard < CLOUD_TURN
+            since = next((a for a in later if a is not None and a != later[0]), heard) if busy else heard
+            t = self.turns[sid] = {'heard': heard, 'result': result, 'unread': unread,
+                                   'end': 0 if busy else heard, 'since': since, 'busy': busy}
+            return t
+        if result != t['result'] or (unread and not t['unread']):  # a result came in, or it finished unseen
+            t['end'], t['busy'] = now, False
+        if heard != t['heard'] and heard > t['end'] + CLOUD_TAIL:  # a message after the turn that ended: working
+            if not t['busy']:
+                t['since'] = heard
+            t['busy'] = True
+        if t['busy'] and now - heard > CLOUD_TURN:
+            t['busy'] = False
+        t.update(heard=heard, result=result, unread=unread)
+        return t
+
+    def save(self):
+        state = json.dumps(self.turns, sort_keys=True)
+        if state == self.saved:
+            return
+        try:
+            with open(CLOUD_STATE + '.tmp', 'w', encoding='utf-8') as f:
+                f.write(state)
+            os.replace(CLOUD_STATE + '.tmp', CLOUD_STATE)
+            self.saved = state
+        except OSError:
+            pass
 
 
 class Hub:
@@ -715,11 +790,10 @@ def watch(feed, hub, halt):
             for ev in sorted(events, key=lambda e: e['t']):
                 hub.publish('act', ev)
             views = [v for v in (t.view(now) for t in trackers.values()) if v['busy']]  # only what is running
-            for c in cloud.read(now):  # a cloud session shows while its messages keep coming in
-                if now - c['last'] < CLOUD_QUIET:
-                    views.append({'id': c['id'], 'name': c['title'] or 'Cloud session', 'busy': True, 'cloud': True,
-                                  'status': 'cloud', 'since': c['last'], 'last': c['last'], 'turn': 0, 'tool': None,
-                                  'tools': 0, 'skills': [], 'loaded': []})
+            for c in cloud.read(now):  # a cloud session shows while it works, as far as the app's notes tell
+                views.append({'id': c['id'], 'name': c['title'] or 'Cloud session', 'busy': True, 'cloud': True,
+                              'status': 'cloud', 'since': c['since'], 'last': c['last'], 'turn': 0, 'tool': None,
+                              'tools': 0, 'skills': [], 'loaded': []})
             views.sort(key=lambda v: v['name'].lower())  # a steady order: rows do not jump as turns come and go
             views = views[:SHOWN]
             key = json.dumps([views, source, feed.built], sort_keys=True)
