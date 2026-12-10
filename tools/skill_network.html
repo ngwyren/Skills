@@ -124,7 +124,7 @@
      its corners turn smoothly between the two as it folds and opens, a little quicker shutting than opening */
   .sessions.folded { border-radius: 20px; corner-shape: round; transition-delay: .28s; } /* folding: as it draws up into the bar */
   /* while it comes or goes as a skill card does, the GPU draws its list from a picture, and the page's copy takes over after */
-  .sessions.revealing > .sx-body { opacity: 0; }
+  .sessions.revealing:not(.wiping) > .sx-body { opacity: 0; }
   .sessions.handoff > .sx-body { transition: opacity .1s linear; }
   .sessions.folded .sx-fold { border-radius: 50%; corner-shape: round; }
   .sx-body { display: flex; flex-direction: column; min-height: 0; }
@@ -215,11 +215,11 @@
     0 8px 28px -10px rgba(17, 20, 24, .14); }
   /* while the card comes or goes, the GPU draws a picture of its contents coming into focus or going out of it (see the
      wave below); the page's own copy waits unseen until the picture is sharp, then takes over */
-  .card.revealing > :not(.rimgl):not(.card-head), .card.revealing > .card-head > :not(.x) { opacity: 0; }
+  .card.revealing:not(.wiping) > :not(.rimgl):not(.card-head), .card.revealing:not(.wiping) > .card-head > :not(.x) { opacity: 0; }
   .card.handoff > :not(.rimgl), .card.handoff > .card-head > * { transition: opacity .1s linear; }
   .card.entering .x { opacity: 0; transition-duration: 0s; } /* not in the picture: it fades in after the contents */
   /* the search's list, a dot's tip and a group's chip come and go as the card does (makePop, in the script) */
-  .results.revealing > .hits, .tip-in.revealing > :not(.rimgl), .focus.revealing > :not(.rimgl) { opacity: 0; }
+  .results.revealing:not(.wiping) > .hits, .tip-in.revealing:not(.wiping) > :not(.rimgl), .focus.revealing:not(.wiping) > :not(.rimgl) { opacity: 0; }
   .results.handoff > .hits, .tip-in.handoff > :not(.rimgl), .focus.handoff > :not(.rimgl) { transition: opacity .1s linear; }
   .card.closing .x { opacity: 0; } /* and out first */
   .lead { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
@@ -1218,6 +1218,31 @@
     const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, soft, t0: performance.now(), raf: 0, ok: false, draw: () => {}, last: 0,
       prog: 0, dir: 1, texOn: 0, halo: 0, flash: 0, tex: null, texW: 0, texH: 0, texGen: -1,
       old: null, oldW: 0, oldH: 0, oldOn: 0, oldProg: 1, tw: {}, setPicture: () => false, keepOld: () => {}, dropOld: () => {} };
+    // At a ratio of device to CSS pixels that is not whole (page zoom, display scaling), the page's text is drawn a fraction
+    // of a pixel apart from any picture of it, however the pane is placed, and the change from the one to the other shows.
+    // There the picture's text is left out: the light and the glass come in as ever, and the page's own text is wiped in
+    // behind the same front, by a mask on each part of the contents, so nothing changes hands.
+    const zoomed = () => Math.abs((devicePixelRatio || 1) - Math.round(devicePixelRatio || 1)) > 1e-3;
+    const parts = () => host.classList.contains('card') ? host.querySelectorAll(':scope > :not(.rimgl):not(.card-head), :scope > .card-head > :not(.x)')
+      : host.classList.contains('sessions') ? host.querySelectorAll(':scope > .sx-body')
+      : host.classList.contains('results') ? host.querySelectorAll(':scope > .hits') : host.querySelectorAll(':scope > :not(.rimgl)');
+    let wiped = null;
+    const unwipe = () => { if (!wiped) return; for (const e of wiped) e.style.removeProperty('-webkit-mask-image'), e.style.removeProperty('mask-image'); wiped = null; if (host.classList.contains('wiping')) host.classList.remove('wiping'); };
+    const wipe = () => {
+      if (host.hidden || !host.classList.contains('revealing') || !zoomed()) { unwipe(); return; }
+      const w = host.clientWidth, hb = host.getBoundingClientRect(), x0 = hb.left + host.clientLeft;
+      const t = clamp(st.prog, 0, 1), front = 1.5 * w * (1 - (1 - t) ** 3); // where the shader's front crosses the middle rows
+      wiped = [...parts()];
+      for (const e of wiped) {
+        const b = e.getBoundingClientRect(), off = st.dir > 0 ? b.left - x0 : x0 + w - b.right; // from the side it comes from
+        // the text shows from 24 px behind the front and is gone 2 px ahead of it, as the shader's smoothstep(-2, 24)
+        const m = `linear-gradient(to ${st.dir > 0 ? 'right' : 'left'}, #000 ${(front - 24 - off).toFixed(1)}px, transparent ${(front + 2 - off).toFixed(1)}px)`;
+        e.style.setProperty('-webkit-mask-image', m); e.style.setProperty('mask-image', m);
+      }
+      if (!host.classList.contains('wiping')) host.classList.add('wiping');
+    };
+    // as soon as it starts or stops revealing, before it is painted: left to the next frame, its text was gone for a frame
+    new MutationObserver(wipe).observe(host, { attributes: true, attributeFilter: ['class', 'hidden'] });
     // values eased from one to another over a time: the frames move them, and a timer settles them where no frames come
     st.set = (k, v) => { const w = st.tw[k]; delete st.tw[k]; st[k] = v; if (w) w.done(); };
     st.tween = (k, to, dur, ease = u => u, delay = 0) => new Promise(done => {
@@ -1382,6 +1407,7 @@ void main() {
       st.raf = 0;
       const easing = Object.keys(st.tw).length > 0 || now < (st.full || 0); // read before step: a tween's last frame is drawn too
       step(now);
+      wipe();
       if (host.hidden) return;
       const more = () => { if (!RM && !document.hidden) st.raf = requestAnimationFrame(frame); }; // keeps moving while it shows
       // the cap is for the light idling round the rim; live (its pane is moving) or opening, closing or changing (a tween
@@ -1399,7 +1425,7 @@ void main() {
       const t = RM ? 8 : (now - st.t0) / 1000;
       gl.viewport(0, 0, pw, ph); gl.useProgram(pr);
       gl.uniform2f(U.uSize, w, h); gl.uniform2f(U.uPx, pw, ph); gl.uniform2f(U.uTexSize, st.texW || w, st.texH || h);
-      gl.uniform2f(U.uOldSize, st.oldW || w, st.oldH || h); gl.uniform1f(U.uOldOn, st.old ? st.oldOn : 0); gl.uniform1f(U.uOldP, st.oldProg);
+      gl.uniform2f(U.uOldSize, st.oldW || w, st.oldH || h); gl.uniform1f(U.uOldOn, st.old && !zoomed() ? st.oldOn : 0); gl.uniform1f(U.uOldP, st.oldProg);
       if (!st.r || st.live) { // the inside of the rim: the pane's corner less its border, and how it curves, read again when its size changes and while it moves
         const cs = getComputedStyle(host);
         st.r = Math.max(1, (parseFloat(cs.borderTopLeftRadius) || 0) - host.clientLeft);
@@ -1410,7 +1436,7 @@ void main() {
       gl.uniform1f(U.uR, st.r); gl.uniform1f(U.uN, st.n);
       gl.uniform1f(U.uT, t + 3); gl.uniform3f(U.uTone, ...st.tone); gl.uniform1f(U.uGain, st.gain);
       gl.uniform1f(U.uFlash, st.flash); gl.uniform1f(U.uP, st.prog); gl.uniform1f(U.uDir, st.dir);
-      gl.uniform1f(U.uTexOn, st.tex ? st.texOn : 0); gl.uniform1f(U.uHalo, st.halo); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uDark, DARK ? 1 : 0);
+      gl.uniform1f(U.uTexOn, st.tex && !zoomed() ? st.texOn : 0); gl.uniform1f(U.uHalo, st.halo); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uDark, DARK ? 1 : 0);
       gl.uniform1f(U.uSoft, st.soft);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || blank); gl.uniform1i(U.uTex, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.old || blank); gl.uniform1i(U.uOld, 1);
