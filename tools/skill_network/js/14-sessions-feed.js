@@ -3,7 +3,9 @@
   const ACT = new Float32Array(N); // 0 grey … 1 ink, easing towards whether the skill runs now
   // 1 while a working session uses the skill in the turn it is on; KEPT while one only keeps it in its context from earlier
   const RUN = new Float32Array(N);
-  const KEPT = Math.fround(.38); // kept from earlier, a skill shows dimmer and still: no ring round it, no light running out of it
+  // kept from earlier, a skill shows dimmer: no ring round it and no steady light running out of it, though each step of
+  // its session still sends a fainter impulse out of it (see fire)
+  const KEPT = Math.fround(.38);
   const nowOf = i => clamp((ACT[i] - KEPT) / (1 - KEPT), 0, 1); // how far it is in use this moment, eased as ACT is
   const runWord = i => (RUN[i] >= 1 ? ' · running' : RUN[i] ? ' · in context' : '');
   const runBy = new Map(); // a skill in use now -> the names of the sessions using it
@@ -37,7 +39,8 @@
   const TINT = new Array(N).fill(RUNC); // the colour a skill shows while it runs or as an impulse reaches it: its session's
   const signals = [];
   // Like neurons: each step a working session takes (a tool call) fires the skills it has taken up, and impulses run
-  // out along their links to the skills closest to them, which darken for a moment as one arrives. No step, no impulse.
+  // out along their links to the skills closest to them, which light up for a moment as one arrives. The skills it uses
+  // in this turn fire first and brightest; those it keeps in context from earlier fire too, fainter. No step, no impulse.
   const SPK = new Float32Array(N); // a moment's charge where an impulse arrived, fading by itself
   const impulses = []; // {k, from, to, t0, dur}: one runs along link k
   const strong = adj.map(a => a.slice().sort((p, q) => links[q[1]][2] - links[p[1]][2])); // a skill's links, closest first
@@ -48,14 +51,16 @@
     return out;
   };
   const usedNow = s => new Set((s.skills || []).map(k => skillIndex(k.name)).filter(i => i >= 0)); // the ones it takes up in this turn
-  function fire(own, c) {
+  const IMP_KEPT = .6; // how bright an impulse from a skill only kept in context is, against one in use now
+  function fire(own, c, now) { // own: the session's skills, the latest first; now: those it uses in this turn
     if (RM || document.hidden || !own.length) return; // hidden, no frames would play it: it would all land at once later
-    const t = performance.now();
-    let budget = 8;
-    own.slice(0, 6).forEach((i, n) => {
-      for (const [j, k] of strong[i].slice(0, n ? 1 : 4)) {
+    const t = performance.now(), order = [...own.filter(i => now.has(i)), ...own.filter(i => !now.has(i))];
+    let budget = 10;
+    order.slice(0, 6).forEach((i, n) => {
+      const w = now.has(i) ? 1 : IMP_KEPT;
+      for (const [j, k] of strong[i].slice(0, n ? (w < 1 ? 2 : 1) : 4)) {
         if (budget-- <= 0) return;
-        impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400), c });
+        impulses.push({ k, from: i, to: j, t0: t + n * 90 + 60, dur: clamp(LEN[k] * 7, 450, 1400), c, w });
       }
     });
     dirty = true;
@@ -81,7 +86,7 @@
     for (let q = signals.length - 1; q >= 0; q--) if (now - signals[q].t0 >= signals[q].dur) signals.splice(q, 1);
     for (let q = impulses.length - 1; q >= 0; q--) {
       const m = impulses[q], u = (now - m.t0) / m.dur;
-      if (u >= 1 && !m.hit) { m.hit = true; arrive(m.to, m.c, .85); } // it reaches the skill at the far end
+      if (u >= 1 && !m.hit) { m.hit = true; arrive(m.to, m.c, .85 * m.w); } // it reaches the skill at the far end
       if (u >= 1 + IMP_TAIL) impulses.splice(q, 1); // once its tail has sunk in too
     }
     const fade = Math.exp(-dt / .7);
@@ -119,7 +124,7 @@
       const before = a.again ? [] : own.filter(j => j !== i);
       // moving on from the skill before: a signal runs across to the new one
       if (before.length && !RM && !document.hidden) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100, c });
-    } else if (a.type === 'tool' && s && s.busy && !a.skill) { const now = usedNow(s); fire(own.filter(i => now.has(i)), c); } // a step of work: the skills it uses in this turn fire
+    } else if (a.type === 'tool' && s && s.busy && !a.skill) fire(own, c, usedNow(s)); // a step of work: its skills fire
     dirty = true;
   }
   const el = (tag, cls, text) => {

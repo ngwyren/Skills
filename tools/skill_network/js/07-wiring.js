@@ -202,7 +202,7 @@
     for (const m of impulses) {
       const u = (now - m.t0) / m.dur, k = m.k;
       if (u <= 0 || u >= 1 + IMP_TAIL || SLOT[k] < 0 || !PS[m.from] || !PS[m.to]) continue;
-      const al = Math.min(PV[m.from], PV[m.to]) * (isOn(m.from) || isOn(m.to) ? 1 : .3);
+      const al = Math.min(PV[m.from], PV[m.to]) * (isOn(m.from) || isOn(m.to) ? 1 : .3) * m.w;
       if (al < .05) continue;
       packet(PX[m.from], PY[m.from], LQX[k], LQY[k], PX[m.to], PY[m.to], u, IMP_TAIL, m.c, al, true);
     }
