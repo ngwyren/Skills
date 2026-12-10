@@ -186,7 +186,7 @@
   .results .empty { cursor: default; color: var(--ink-3); }
 
   /* one group shown on its own */
-  .focus { left: 50%; top: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 36px;
+  .focus { left: 50%; top: 20px; transform: translateX(calc(-50% + var(--snap, 0px))); display: flex; align-items: center; gap: 8px; height: 36px;
     padding: 0 4px 0 14px; border-radius: 999px; border: 1px solid transparent; color: var(--ink); font-size: 12.5px; white-space: nowrap; }
   .focus b { font-weight: 600; }
   .focus span { color: var(--ink-3); }
@@ -459,6 +459,8 @@
   let sel = -1, hov = -1, hovGroup = -1, focusGroup = -1, nbr = new Set(), live = !RM;
   let dirty = true, ready = false, cardW = 304, cardH = 180;
   const sky = $('sky'), cv = $('net'), ctx = cv.getContext('2d', { alpha: false }), card = $('card'), tip = $('tip'), lead = $('lead');
+  const onGrid = v => { const d = devicePixelRatio || 1; return Math.round(v * d) / d; }; // to the nearest device pixel
+  const boxOf = new WeakMap(); // exact border-box sizes, see snapChip
 
   // ---------- layout: a force layout in 3D; every group is pulled into its own cluster ----------
   const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
@@ -1172,7 +1174,7 @@
     }
     const x = clamp(x0 + off, 16, Math.max(16, W - cardW - 16));
     cardOff = x - x0;
-    card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`; // whole pixels would step behind the dot
+    card.style.transform = `translate(${onGrid(x)}px, ${onGrid(y)}px)`; // device pixels: whole CSS px would step behind the dot
     // a leader runs from the dot to the card: out at an angle, then level into the card's near side
     const right = x + cardW / 2 >= x0, ex = right ? x + 1 : x + cardW - 1;
     const ey = clamp(y0 - 24, y + 28, y + cardH - 28), kx = ex + (right ? -24 : 24);
@@ -1210,9 +1212,10 @@
   // near the top and bottom edges play it late, so the front bows like a D. Closing plays the course backwards, and the
   // ends lead. Changing skills, the new contents come in over the old ones the same way, the old going out of focus ahead
   // of the front, so nothing goes back out first.
-  function makeRim(host, c, { onFail = () => {}, fps = 0 } = {}) { // fps: at most so many frames a second, if given
+  // fps: at most so many frames a second, if given; soft: how far its contents blur and are carried as they come (uSoft)
+  function makeRim(host, c, { onFail = () => {}, fps = 0, soft = 1 } = {}) {
     const gl = c && c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
-    const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, t0: performance.now(), raf: 0, ok: false, draw: () => {}, last: 0,
+    const st = { tone: [17 / 255, 20 / 255, 24 / 255], gain: .55, soft, t0: performance.now(), raf: 0, ok: false, draw: () => {}, last: 0,
       prog: 0, dir: 1, texOn: 0, halo: 0, flash: 0, tex: null, texW: 0, texH: 0, texGen: -1,
       old: null, oldW: 0, oldH: 0, oldOn: 0, oldProg: 1, tw: {}, setPicture: () => false, keepOld: () => {}, dropOld: () => {} };
     // values eased from one to another over a time: the frames move them, and a timer settles them where no frames come
@@ -1238,6 +1241,10 @@ in vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
     const FS = `#version 300 es
 precision highp float;
 uniform vec2 uSize, uPx, uTexSize, uOldSize; uniform float uR, uN, uT, uGain, uFlash, uP, uDir, uTexOn, uHalo, uDpr, uDark, uOldOn, uOldP;
+// uSoft, 0 to 1: how far the contents go out of focus and are carried along by the front, and how bright its band is. A
+// pane of one small line has 0: blurred by 13 px and carried 15, its 12 px name read bold, then regular as it came into
+// focus, and the band lit it as a white bar
+uniform float uSoft;
 uniform vec3 uTone;
 uniform sampler2D uTex, uOld;
 out vec4 o;
@@ -1293,22 +1300,24 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, uPx.y - gl_FragCoord.y) * (uSize / uPx), h = uSize * 0.5, c = p - h;
   float sd = rr(c, h, uR), inset = max(-sd, 0.0), inside = 1.0 - smoothstep(-0.75, 0.75, sd);
   if (inside < 0.001) { o = vec4(0.0); return; }
-  vec4 col = vec4(0.0);
+  // what the pane shows lies over the light in its glass, as the page's own copy does once it takes over: with the light
+  // over the picture, the picture's text was a shade off the copy's, and the one changing for the other showed
+  vec4 txt = vec4(0.0), col = vec4(0.0);
   float ring = 0.0;
   if (uTexOn > 0.001 || uHalo > 0.001 || uOldOn > 0.001) { // the contents behind the front, and the frosted light where it is
     float gap, dist = behind(p, uP, gap);
     if (uTexOn > 0.001 && dist > -4.0)
       // the pull eases out as the front ends: on a narrow pane its tail still carried the far side over by part of a pixel
-      col = contents(uTex, uTexSize, p, blurAt(max(gap, 0.0)), pullAt(gap) * (1.0 - smoothstep(0.8, 1.0, uP))) * smoothstep(-2.0, 24.0, dist) * uTexOn;
+      txt = contents(uTex, uTexSize, p, blurAt(max(gap, 0.0)) * uSoft, pullAt(gap) * uSoft * (1.0 - smoothstep(0.8, 1.0, uP))) * smoothstep(-2.0, 24.0, dist) * uTexOn;
     if (uOldOn > 0.001 && dist < 4.0) { // the contents before, ahead of it, as far as they had come in, blurring as it nears
       float og, od = behind(p, uOldP, og), ahead = max(-gap, 0.0);
       float k = max(blurAt(max(og, 0.0)), pow(max(0.0, 1.0 - ahead / (0.35 * uSize.x)), 1.5));
-      vec4 oc = contents(uOld, uOldSize, p, k, pullAt(ahead));
-      col += oc * smoothstep(-2.0, 24.0, od) * (1.0 - smoothstep(-24.0, 2.0, dist)) * uOldOn * (1.0 - col.a);
+      vec4 oc = contents(uOld, uOldSize, p, k * uSoft, pullAt(ahead) * uSoft);
+      txt += oc * smoothstep(-2.0, 24.0, od) * (1.0 - smoothstep(-24.0, 2.0, dist)) * uOldOn * (1.0 - txt.a);
     }
     ring = bell((dist - 4.0) / 15.0) + 0.22 * bell((dist - 22.0) / 46.0);
-    float ha = min(ring * mix(0.55, 0.72, uDark), 0.85) * uHalo;
-    col = vec4(mix(uTone, vec3(1.0), mix(0.4, 0.62, uDark)) * ha, ha) + col * (1.0 - ha);
+    float ha = min(ring * mix(0.55, 0.72, uDark), 0.85) * uHalo * mix(0.4, 1.0, uSoft);
+    col = vec4(mix(uTone, vec3(1.0), mix(0.4, 0.62, uDark)) * ha, ha);
   }
   if (inset < 26.0) {
     float t = uT, a = around(c, h, uR); // the way round the rim
@@ -1326,7 +1335,7 @@ void main() {
     vec3 rc = mix(uTone * 0.86, mix(uTone, vec3(1.0), 0.42), hot); // deeper in the tongues, brighter where it peaks
     col = vec4(rc * al, al) + col * (1.0 - al);
   }
-  o = col * inside;
+  o = (txt + col * (1.0 - txt.a)) * inside;
 }`;
     const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
     const pr = gl.createProgram();
@@ -1338,7 +1347,7 @@ void main() {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const U = {};
     for (const n of ['uSize', 'uPx', 'uTexSize', 'uOldSize', 'uR', 'uN', 'uT', 'uGain', 'uFlash', 'uP', 'uDir', 'uTexOn', 'uHalo', 'uDpr', 'uDark',
-      'uOldOn', 'uOldP', 'uTone', 'uTex', 'uOld']) U[n] = gl.getUniformLocation(pr, n);
+      'uOldOn', 'uOldP', 'uSoft', 'uTone', 'uTex', 'uOld']) U[n] = gl.getUniformLocation(pr, n);
     const blank = gl.createTexture(); // bound while there is no picture, so the sampler always has a texture
     gl.bindTexture(gl.TEXTURE_2D, blank);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -1402,11 +1411,15 @@ void main() {
       gl.uniform1f(U.uT, t + 3); gl.uniform3f(U.uTone, ...st.tone); gl.uniform1f(U.uGain, st.gain);
       gl.uniform1f(U.uFlash, st.flash); gl.uniform1f(U.uP, st.prog); gl.uniform1f(U.uDir, st.dir);
       gl.uniform1f(U.uTexOn, st.tex ? st.texOn : 0); gl.uniform1f(U.uHalo, st.halo); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uDark, DARK ? 1 : 0);
+      gl.uniform1f(U.uSoft, st.soft);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex || blank); gl.uniform1i(U.uTex, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.old || blank); gl.uniform1i(U.uOld, 1);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       more();
     };
+    // drawn now, not at the next frame: at the instant swap the page's copy shows in this very frame, and a picture drawn
+    // earlier in it would stay under the copy for a frame, the two together reading bold for that moment
+    st.now = () => { if (host.hidden) return; if (st.raf) cancelAnimationFrame(st.raf); st.last = 0; frame(performance.now()); };
     st.draw = restart => {
       if (restart) st.t0 = performance.now();
       if (!st.raf) st.raf = requestAnimationFrame(frame);
@@ -1414,13 +1427,19 @@ void main() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !host.hidden) st.draw(); });
     return st;
   }
+  // The page's own copy takes over from the picture of it at once where the picture shows in full: it is the copy to the
+  // pixel, over the glass's light as the copy is, so the change cannot be seen. Cross-faded over 100 ms, the two let the
+  // glass through halfway (a quarter of the ink): the text went thin for a moment after the picture, which read as bold,
+  // then regular. With no picture in full, the copy fades in over 100 ms instead.
+  const PIC_SWAP = r => !!r.tex && r.texOn > .99;
   const rim = makeRim(card, $('rimgl'), { onFail: () => card.classList.add('nogl') });
   // the sessions panel, the search field and its list, a dot's tip, a group's chip and the theme switch: the same light
   // in ink, at most 60 frames a second, while they show
   const inkTone = () => getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').split(',').map(v => parseFloat(v) / 255);
   const PANE_HOSTS = [$('sessions'), $('q').closest('.field'), $('resPane'), $('tipIn'), $('focusChip'), $('themeBtn')];
+  const SHARP = [$('tipIn'), $('focusChip')]; // a line of small text: its contents come in sharp (uSoft 0)
   const paneRims = PANE_HOSTS.map(host => {
-    const r = makeRim(host, host.querySelector('.rimgl'), { onFail: () => host.classList.add('nogl'), fps: 60 });
+    const r = makeRim(host, host.querySelector('.rimgl'), { onFail: () => host.classList.add('nogl'), fps: 60, soft: SHARP.includes(host) ? 0 : 1 });
     r.tone = inkTone();
     if (r.ok && window.ResizeObserver) new ResizeObserver(() => { r.r = 0; r.draw(); }).observe(host); // shown again, or a new size or shape
     r.draw();
@@ -1520,9 +1539,11 @@ void main() {
     const fresh = () => !!rim.tex && rim.texGen === cardGen() && rim.texW === card.clientWidth && rim.texH === card.clientHeight;
     function handoff(me) { // the page's own copy takes over from the picture
       if (me !== token) return;
-      card.classList.add('handoff'); card.classList.remove('revealing', 'entering');
+      const atOnce = PIC_SWAP(rim); // see PIC_SWAP
+      if (!atOnce) card.classList.add('handoff');
+      card.classList.remove('revealing', 'entering');
       rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450)); rim.dropOld(); // the rim's glow settles
-      rim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
+      if (atOnce) { rim.set('texOn', 0); rim.now(); } else rim.tween('texOn', 0, 100);
       setTimeout(() => { if (me === token) card.classList.remove('handoff'); }, 150);
       keepFresh(); // in case the contents changed while it came in
     }
@@ -1619,7 +1640,9 @@ void main() {
   // host: what is shown or hidden; pane: its glass, with the rim prim; sel: the pane's selector in the style sheet; wrap:
   // the class of what it sits in, where its style needs that; fit: more style for the picture; shown: once the copy is in.
   // Without the GPU, or with less motion wanted, ok is false and each keeps a plainer way.
-  function makePop({ host, pane = host, prim, dir = 1, sel, wrap = '', fit = () => '', shown = () => {} }) {
+  // carry: opened again as it goes, what it showed stays for the new contents to come in over (not so for the tip, which
+  // moves to the next dot: the last name, carried over to it, showed there in a pane of the wrong size)
+  function makePop({ host, pane = host, prim, dir = 1, sel, wrap = '', fit = () => '', shown = () => {}, carry = true }) {
     const PACE = 1.4, ms = t => t * PACE, rv = t => ms(t) * 1.5; // the skill card's times
     const outCubic = u => 1 - (1 - u) ** 3, smooth = u => u * u * (3 - 2 * u);
     const wait = t => new Promise(r => setTimeout(r, t));
@@ -1651,9 +1674,11 @@ void main() {
     }
     function handoff(me) { // the page's own copy takes over from the picture
       if (me !== token) return;
-      pane.classList.add('handoff'); pane.classList.remove('revealing');
+      const atOnce = PIC_SWAP(prim); // see PIC_SWAP
+      if (!atOnce) pane.classList.add('handoff');
+      pane.classList.remove('revealing');
       prim.tween('halo', 0, ms(120)); prim.tween('flash', 0, ms(450)); prim.dropOld(); // the rim's glow settles
-      prim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
+      if (atOnce) { prim.set('texOn', 0); prim.now(); } else prim.tween('texOn', 0, 100);
       setTimeout(() => { if (me === token) pane.classList.remove('handoff'); }, 150);
       shown();
     }
@@ -1669,7 +1694,7 @@ void main() {
       const coming = host.hidden || (!!glass && +getComputedStyle(pane).opacity === 0);
       const me = ++token, was = closing;
       closing = false; host.hidden = false;
-      const held = pane.classList.contains('revealing') && prim.texOn > .5; // what it showed a moment ago, as a picture
+      const held = carry && pane.classList.contains('revealing') && prim.texOn > .5; // what it showed a moment ago, as a picture
       pane.classList.remove('handoff'); pane.classList.add('revealing');
       const pic = snap(); // the new contents, laid out while the old ones go
       if (coming) { // nothing shows until the picture is ready
@@ -1749,15 +1774,32 @@ void main() {
     if (hov >= 0 && (drag || !PS[hov])) { hideTip(); return; }
     const i = hov >= 0 ? hov : tipAt;
     if (i < 0 || !PS[i]) return;
-    tip.style.transform = `translate(${PX[i].toFixed(2)}px, ${PY[i].toFixed(2)}px) translate(-50%, calc(-100% - 12px))`;
+    const [w, h] = boxOf.get(tip) || [tip.offsetWidth, tip.offsetHeight];
+    tip.style.transform = `translate(${onGrid(PX[i] - w / 2)}px, ${onGrid(PY[i] - h - 12)}px)`;
   }
+  // A glass pane must sit on whole device pixels. Its picture is a WebGL canvas, which the screen resamples when it sits
+  // between pixels and so smears every letter, while the page's own text is drawn sharp wherever it lands: the picture
+  // would read bolder than the text that takes over from it. So the tip, the card and the group chip are snapped to the
+  // device-pixel grid, and their exact sizes (offsetWidth rounds) come from a ResizeObserver.
+  function snapChip() {
+    const fc = $('focusChip'), b = boxOf.get(fc);
+    if (!b) return;
+    const left = document.documentElement.clientWidth / 2 - b[0] / 2;
+    fc.style.setProperty('--snap', `${(onGrid(left) - left).toFixed(4)}px`);
+  }
+  const boxRO = new ResizeObserver(es => {
+    for (const e of es) { const b = e.borderBoxSize?.[0]; if (b) boxOf.set(e.target, [b.inlineSize, b.blockSize]); }
+    placeTip(); snapChip();
+  });
+  boxRO.observe(tip); boxRO.observe($('focusChip'));
+  addEventListener('resize', snapChip);
   // The tip comes and goes as a skill card does, once the pointer rests on a dot, and moving straight on to the next dot,
   // the next name comes into focus in its place at once. Without the GPU it pops out of its dot like a bubble instead: it grows from its foot with a slight
   // overshoot and settles, gives a small bump moving on to the next dot, and goes quicker and quieter than it came.
   const tipIn = $('tipIn');
   const SPRING = 'linear(0, .018 2%, .067 4%, .139 6%, .225 8%, .319 10%, .465 13%, .606 16%, .771 20%, .9 24%, .99 28%, 1.056 33%, 1.082 38%, 1.078 44%, 1.057 50%, 1.026 58%, 1.001 68%, .993 80%, 1)';
   let tipAnim = null, tipGoing = false;
-  const tipPop = makePop({ host: tip, pane: tipIn, prim: paneRims[3], sel: '.tip-in', wrap: 'tip' });
+  const tipPop = makePop({ host: tip, pane: tipIn, prim: paneRims[3], sel: '.tip-in', wrap: 'tip', carry: false });
   const fcPop = makePop({ host: $('focusChip'), prim: paneRims[4], sel: '.focus' });
   function bumpTip(fresh) {
     tipGoing = false;
@@ -2217,7 +2259,6 @@ void main() {
         tipWait = setTimeout(() => {
           tipNext = -1;
           if (ptrOn !== i || i === sel || drag) return;
-          if (!tip.hidden) tipPop.hold(); // going still: what it shows stands in, and the name comes in over it
           nameTip(i); tipPop.open();
         }, TIP_REST);
       }
@@ -2729,9 +2770,11 @@ void main() {
     }
     function settle(me) { // the page's own copy takes over from the picture
       if (me !== token) return;
-      p.classList.add('handoff'); p.classList.remove('revealing');
+      const atOnce = PIC_SWAP(rim); // see PIC_SWAP
+      if (!atOnce) p.classList.add('handoff');
+      p.classList.remove('revealing');
       rim.tween('halo', 0, ms(120)); rim.tween('flash', 0, ms(450));
-      rim.tween('texOn', 0, 100); // the copy fades in as the picture fades out, over the same 100 ms: never both in full, which read as bold, then regular
+      if (atOnce) { rim.set('texOn', 0); rim.now(); } else rim.tween('texOn', 0, 100);
       setTimeout(() => { if (me === token) { p.classList.remove('handoff'); rim.live = false; rim.r = 0; rim.draw(); } }, 200);
     }
     function folded(me) { // the bar is all that shows, with its rim as before
