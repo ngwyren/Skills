@@ -1730,7 +1730,7 @@ void main() {
       if (prim.old) prim.tween('oldOn', 0, ms(130)); // going as it changed: what it showed before goes
       let have = pane.classList.contains('revealing') || fresh(); // a picture of what it shows, unless the GPU has one
       const pic = have ? null : snap(); // which the gathering gives the time for
-      await wait(ms(130));
+      await wait(ms(have ? 60 : 130)); // with a picture already, the front sets off sooner: a long gather read as a stall
       if (me !== token) return;
       if (!have) {
         const s = await Promise.race([pic, wait(60)]);
@@ -1741,8 +1741,8 @@ void main() {
         if (!pane.classList.contains('revealing')) {
           pane.classList.remove('handoff'); pane.classList.add('revealing'); prim.set('prog', 1); prim.set('texOn', 1);
         }
-        prim.set('halo', 1);
-        fade(0, ms(65), ms(200), 'cubic-bezier(.33, 1, .68, 1)', true);
+        prim.tween('halo', 1, ms(60), smooth); // the band of light comes up, not on at once
+        fade(0, ms(110), ms(155), 'cubic-bezier(.45, 0, .55, 1)', true); // ends with the front: eased both ways, not dropped
         await prim.tween('prog', 0, ms(265));
       } else {
         fade(0, ms(200), 0, 'cubic-bezier(.4, 0, 1, 1)', true);
@@ -1788,7 +1788,7 @@ void main() {
     fc.style.setProperty('--snap', `${(onGrid(left) - left).toFixed(4)}px`);
   }
   const boxRO = new ResizeObserver(es => {
-    for (const e of es) { const b = e.borderBoxSize?.[0]; if (b) boxOf.set(e.target, [b.inlineSize, b.blockSize]); }
+    for (const e of es) { const b = e.borderBoxSize?.[0]; if (b?.inlineSize) boxOf.set(e.target, [b.inlineSize, b.blockSize]); } // hidden, it measures 0: keep its last size
     placeTip(); snapChip();
   });
   boxRO.observe(tip); boxRO.observe($('focusChip'));
