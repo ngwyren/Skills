@@ -1742,8 +1742,14 @@ void main() {
           pane.classList.remove('handoff'); pane.classList.add('revealing'); prim.set('prog', 1); prim.set('texOn', 1);
         }
         prim.tween('halo', 1, ms(60), smooth); // the band of light comes up, not on at once
-        fade(0, ms(110), ms(155), 'cubic-bezier(.45, 0, .55, 1)', true); // ends with the front: eased both ways, not dropped
-        await prim.tween('prog', 0, ms(265));
+        // The front stands at 1.5 widths times 1 - (1 - prog)^3, and its ends lag by 0.283: run from 1 to 0 it spent
+        // two thirds of the time past the far side, the pane standing still, then crossed it in a tenth of a second.
+        // Here it sets off with its ends just past the far side and crosses at an eased, even pace the whole time.
+        const P0 = Math.min(prim.prog, .59), x0 = 1 - (1 - P0) ** 3;
+        const across = u => { const x = x0 * (1 - smooth(u)); return P0 ? 1 - (1 - Math.cbrt(1 - x)) / P0 : 1; };
+        prim.set('prog', P0);
+        fade(0, ms(110), ms(120), 'cubic-bezier(.45, 0, .55, 1)', true); // ends with the front: eased both ways, not dropped
+        await prim.tween('prog', 0, ms(230), across);
       } else {
         fade(0, ms(200), 0, 'cubic-bezier(.4, 0, 1, 1)', true);
         await wait(ms(220));
