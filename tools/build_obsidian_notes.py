@@ -7,7 +7,7 @@ What it writes:
 - <vault>/Skills/<group>/<skill>.md: description, group, the 3 closest skills, link to the source file, full SKILL.md.
 - <vault>/Skills/Nhóm <group>.md: one note per source group, and <vault>/Skills/Tất cả skill.md as the index.
 - <vault>/Skills/skill-network.html: the same skills as a 3D network of neurons that turns slowly and can be rotated,
-  one cluster per group (tools/skill_network.html filled with the data), linked from the index note and opened in a
+  one cluster per group (the page put together from tools/skill_network/ and filled with the data), linked from the index note and opened in a
   browser. Clicking a skill there opens its note in Obsidian. Served by tools/skill_live.py, the page also follows
   the Claude Code sessions on this machine: skills they are using turn black, the rest stay grey. The page is in
   English; an opened skill's description shows in Vietnamese, from tools/skills_vi.json.
@@ -42,7 +42,24 @@ R = ARGS[1] if len(ARGS) > 1 else os.path.dirname(os.path.dirname(os.path.abspat
 OUT = os.path.join(VAULT, 'Skills')
 PAGE = os.path.join(OUT, 'skill-network.html')
 PAGE_URL = 'file:///' + urllib.parse.quote(os.path.abspath(PAGE).replace(os.sep, '/').lstrip('/'), safe='/:')
-TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_network.html')
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_network')  # the network page's sources
+
+
+def assemble(src):
+    """The network page from its sources: page.html, with each line `/*@include <file>*/` replaced by that file, and
+    `/*@include <dir>/*/` by every file in it, in the order of their names (js/01-core.js, js/02-data.js, …).
+    The script's parts share one scope, so their order is the order the page runs them in."""
+    def read(rel):
+        path = os.path.join(src, rel)
+        if rel.endswith('/'):
+            return ''.join(read(rel + n) for n in sorted(os.listdir(path)) if not n.startswith('.'))
+        return open(path, encoding='utf-8').read()
+    shell = os.path.join(src, 'page.html')
+    if not os.path.exists(shell):
+        return ''
+    return re.sub(r'^/\*@include (\S+)\*/\n', lambda m: read(m.group(1)), read('page.html'), flags=re.M)
+
+
 LIVE_PORT = 8742  # PORT in tools/skill_live.py, which serves the page with the sessions' activity
 LIVE_URL = f'http://127.0.0.1:{LIVE_PORT}/'
 LIVE_CMD = (f'uv run --no-project python "{os.path.join(os.path.dirname(os.path.abspath(__file__)), "skill_live.py")}" '
@@ -442,7 +459,7 @@ net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'rep
        'nodes': [[s['name'], gi[s['group']], s['desc'], vi.get(s['name'], '')] for s in skills],
        'links': sorted(pairs.values())}
 SLOT = '/*__SKILL_DATA__*/null'
-page = open(TEMPLATE, encoding='utf-8').read() if os.path.exists(TEMPLATE) else ''
+page = assemble(TEMPLATE)
 # a stamp of this build: a page that tools/skill_live.py serves reloads itself when the stamp changes
 net['built'] = hashlib.sha1((page + json.dumps(net, ensure_ascii=False, sort_keys=True)).encode('utf-8')).hexdigest()[:12]
 untranslated = [s['name'] for s in skills if s['name'] not in vi]

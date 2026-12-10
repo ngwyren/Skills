@@ -1,0 +1,313 @@
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --ink: #111418;
+    --ink-2: #454d59;
+    --ink-3: #69717d;
+    --ink-4: #a6adb6; /* marks for what is not running; never used for text */
+    --run: var(--ink); /* what a working session is doing or using; each session sets its own colour here */
+    --line: rgba(17, 20, 24, .12);
+    --line-2: rgba(17, 20, 24, .07);
+    --wash: rgba(17, 20, 24, .045);
+    --wash-2: rgba(17, 20, 24, .08);
+    --surface: rgba(255, 255, 255, .97);
+    --lift: 0 1px 2px rgba(17, 20, 24, .06), 0 8px 20px -6px rgba(17, 20, 24, .14);
+    --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --out: cubic-bezier(.2, .7, .2, 1);
+    --roll: cubic-bezier(.32, .72, 0, 1); /* starts gently and comes to rest slowly, like a sheet sliding: for what opens and shuts */
+    --ink-rgb: 17, 20, 24; /* the ink as numbers, for its see-through shades */
+    --shade-rgb: 17, 20, 24; /* shadows */
+    --glass-fx: saturate(190%) brightness(1.06); /* what glass does to what lies behind it, after the blur */
+  }
+  /* the dark theme: light and ink swapped; each session keeps its colour */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1013;
+    --ink: #eceef1;
+    --ink-2: #b3bac3;
+    --ink-3: #868e99;
+    --ink-4: #4b525b;
+    --ink-rgb: 236, 238, 241;
+    --shade-rgb: 0, 0, 0;
+    --line: rgba(236, 238, 241, .14);
+    --line-2: rgba(236, 238, 241, .08);
+    --wash: rgba(236, 238, 241, .05);
+    --wash-2: rgba(236, 238, 241, .09);
+    --surface: rgba(24, 26, 30, .96);
+    --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -6px rgba(0, 0, 0, .6);
+    --glass-fx: saturate(170%) brightness(.8);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #net { cursor: grab; touch-action: none; outline: none; }
+  #net.drag { cursor: grabbing; }
+  #net.hot { cursor: pointer; }
+  .ui { position: fixed; z-index: 2; }
+  h1, h2, h3, h4, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  svg { display: block; flex: none; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sx-list, .hits, .desc { scrollbar-width: none; } /* no scroll bars: they still scroll by wheel, touch or keys */
+  .sx-list::-webkit-scrollbar, .hits::-webkit-scrollbar, .desc::-webkit-scrollbar { display: none; }
+  .num { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; border: 0; } /* for screen readers only */
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+
+  /* a skill as a chip: a grey outline, ink while a working session uses it */
+  .chip { display: inline-block; height: 26px; max-width: 100%; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink-2); font-size: 12px; line-height: 24px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; transition-property: background-color, border-color, color, transform; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .chip:hover { border-color: rgba(var(--ink-rgb), .32); color: var(--ink); }
+  .chip:active { transform: scale(.97); }
+  .chip.on { background: var(--run); border-color: var(--run); color: var(--run-ink, #fff); }
+  .chip.on:hover { background: color-mix(in srgb, var(--run) 84%, #000); border-color: color-mix(in srgb, var(--run) 84%, #000); }
+  .chip.kept { border-color: color-mix(in srgb, var(--run) 70%, transparent); color: var(--ink-2); } /* kept from earlier, not used now */
+  .chip.kept:hover { border-color: var(--run); color: var(--ink); }
+  .chip:disabled { cursor: default; border-style: dashed; color: var(--ink-3); transform: none; }
+
+  /* the Claude sessions on this machine, each working one in its own colour; it folds to its title bar */
+  .sessions { left: 20px; top: 20px; width: 248px; padding: 4px; border-radius: 16px; /* folded: 40px, as tall as search */
+    display: flex; flex-direction: column; max-height: calc(100dvh - 40px); /* open, as long as its list, to the window's foot at most */
+    transition-property: border-radius, corner-shape; transition-duration: .3s; transition-timing-function: var(--out); }
+  /* liquid glass, as Apple draws it: a clear pane that blurs and brightens what is behind it, a thin bright rim that
+     catches the light at the top and fades along the sides, a soft shadow, and a faint still sheen near the top left.
+     No outline round the outside: the rim is the glass's only edge */
+  .glass { isolation: isolate; border-color: transparent;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
+    -webkit-backdrop-filter: blur(18px) var(--glass-fx); backdrop-filter: blur(18px) var(--glass-fx);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .5),
+      inset 0 0 14px rgba(255, 255, 255, .45), inset 0 -6px 12px -8px rgba(var(--shade-rgb), .10),
+      0 8px 28px -6px rgba(var(--shade-rgb), .12); }
+  .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(180px circle at var(--gx, 20%) var(--gy, 0%), rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 70%); }
+  .glass::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; /* the rim */
+    background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .35) 35%, rgba(255, 255, 255, .15) 65%, rgba(255, 255, 255, .6));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .glass .sx-fold { border-radius: 11px; } /* the panel's radius less its padding and rim */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--surface); } }
+  .sx-head { display: flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 1px 0 8px; }
+  .sx-head h2 { font-size: 12px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
+  .badge { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px;
+    background: var(--wash-2); color: var(--ink-2); font-size: 10.5px; font-weight: 600; }
+  .feed { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .feed i { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
+  .feed.on { color: var(--ink-2); }
+  .feed.on i { background: var(--ink); border-color: var(--ink); }
+  .sx-fold { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0;
+    border-radius: 7px; background: none; color: var(--ink-3); transition-property: color; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .sx-fold::before { content: ""; position: absolute; inset: -4px; } /* a hand-sized target */
+  .sx-fold:hover { color: var(--ink); } /* only the arrow brightens, with no grey circle behind it */
+  .sx-fold svg { transition: transform .52s var(--roll); }
+  .sessions.folded .sx-fold svg { transform: rotate(180deg); transition-duration: .38s; }
+  /* folded, the panel is a pill like the search bar, with round ends, and its button a circle round the same centre as
+     the end it sits in (the button's 14px radius, the panel's padding and rim, 20px in all). 20px is half its height, so
+     its corners turn smoothly between the two as it folds and opens, a little quicker shutting than opening */
+  .sessions.folded { border-radius: 20px; corner-shape: round; transition-delay: .28s; } /* folding: as it draws up into the bar */
+  /* while it comes or goes as a skill card does, the GPU draws its list from a picture, and the page's copy takes over after */
+  .sessions.revealing:not(.wiping) > .sx-body { opacity: 0; }
+  .sessions.handoff > .sx-body { transition: opacity .1s linear; }
+  .sessions.folded .sx-fold { border-radius: 50%; corner-shape: round; }
+  .sx-body { display: flex; flex-direction: column; min-height: 0; }
+  /* its rule under the title bar is inside it, so nothing in it moves as it opens or shuts: there is only more or less of it */
+  .sx-body::before { content: ""; flex: none; box-sizing: border-box; height: 5px; border-bottom: 1px solid var(--line-2); }
+  .sx-list { flex: 0 1 auto; min-height: 0; list-style: none; margin: 0; padding: 0; overflow: auto; } /* scrolls only past the window's foot */
+  .sx { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 7px 8px; }
+  .sx + .sx { border-top: 1px solid var(--line-2); }
+  .sx .dot { width: 6px; height: 6px; border-radius: 50%; border: 1.25px solid var(--ink-4); }
+  .sx.busy .dot { background: var(--run); border-color: var(--run); }
+  .sx .nm { font-size: 12.5px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx.busy .nm { color: var(--ink); }
+  .sx .st { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .sx.busy .st { color: var(--ink-2); }
+  .doing { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; min-width: 0; height: 17px; margin-top: 2px;
+    font-size: 11.5px; color: var(--ink-2); } /* as tall with a tool's tag as without, so the rows below never shift */
+  .doing .tool { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wash-2); color: var(--ink); font: 500 10.5px/16px var(--mono); }
+  .doing .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx .chips { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 4px; margin-top: 5px; }
+  /* 20px chips 24px apart, centre to centre: each still has a clear 24px target (WCAG 2.2, 2.5.8 spacing) */
+  .sx .chip { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; }
+  .chips .lbl { margin-right: 2px; font-size: 10.5px; color: var(--ink-3); }
+  .sx-note { flex: none; padding: 8px 8px 4px; font-size: 11.5px; color: var(--ink-3); text-wrap: pretty; }
+  .sx-note:empty { display: none; }
+  .sx-note a { color: var(--ink); }
+  .cmd { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 8px 8px 8px 10px; border-radius: 8px; background: var(--wash); }
+  .cmd code { flex: 1; min-width: 0; font: 11px/1.55 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .copy { flex: none; height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--ink-2); font-size: 11.5px; }
+  .copy:hover { color: var(--ink); border-color: rgba(var(--ink-rgb), .32); }
+
+  /* search: skills by name or by words in their description, and groups */
+  .search { right: 68px; top: 20px; width: 272px; } /* the theme switch sits to its right, at the corner */
+  .field { position: relative; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid transparent; color: var(--ink-2); cursor: text; } /* glass, like the sessions panel */
+  /* focused, its rim darkens: an ink ring fades in as the bright one fades out */
+  .field::after { transition: opacity .32s var(--roll); }
+  .field:focus-within::after { opacity: 0; }
+  .field-ring { position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+    background: linear-gradient(135deg, rgba(var(--ink-rgb), .28), rgba(var(--ink-rgb), .12)); transition: opacity .32s var(--roll);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .field:focus-within .field-ring { opacity: 1; }
+  .field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; font-size: 13px; color: var(--ink); }
+  .field input::placeholder { color: var(--ink-2); }
+  .results { position: relative; margin: 6px 0 0; padding: 4px; border-radius: 18px; border: 1px solid transparent;
+    --glass-blur: 10px; } /* glass, a little more frosted for reading */
+  .hits { list-style: none; margin: 0; padding: 0; max-height: calc(min(340px, 60vh) - 10px); overflow: auto; } /* the matches, scrolling in it */
+  .results.glass { background: linear-gradient(180deg, rgba(255, 255, 255, .52), rgba(255, 255, 255, .36)); }
+  .results li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
+  .results li[aria-selected="true"] { background: rgba(var(--ink-rgb), .07); }
+  .results .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+  .results li.on .n::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
+    background: var(--run); }
+  .results li.kept .n::before { content: ""; display: inline-block; box-sizing: border-box; width: 6px; height: 6px; margin: 0 7px 1px 0;
+    border-radius: 50%; border: 1.5px solid var(--run); }
+  .results mark { background: none; color: var(--ink); font-weight: 600; }
+  .results .g { flex: none; font-size: 11.5px; color: var(--ink-3); }
+  .results .empty { cursor: default; color: var(--ink-3); }
+
+  /* one group shown on its own */
+  .focus { left: 50%; top: 20px; transform: translateX(calc(-50% + var(--snap, 0px))); display: flex; align-items: center; gap: 8px; height: 36px;
+    padding: 0 4px 0 14px; border-radius: 999px; border: 1px solid transparent; color: var(--ink); font-size: 12.5px; white-space: nowrap; }
+  .focus b { font-weight: 600; }
+  .focus span { color: var(--ink-3); }
+  .focus button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: var(--ink-2); }
+  .focus button:hover { background: var(--wash-2); color: var(--ink); }
+  .focus button:focus-visible { outline-offset: -3px; }
+
+
+  /* an opened skill */
+  .card, .tip { will-change: transform; }
+  .card { left: 0; top: 0; width: 324px; padding: 14px 16px 16px; border-radius: 16px; box-shadow: var(--lift); outline: none;
+    transition: opacity .15s; }
+  /* the opened skill's card is glass lit from within by its colour: the colour of the session using it, or ink when
+     none is. The light gathers at the lower edge and along the side towards the dot, and a hairline rim takes the colour */
+  .card.glass { --tone: 17, 20, 24; --glass-blur: 8px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .30)); transition: opacity .15s, box-shadow .4s; }
+  .card.glass { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 16px 34px -18px rgba(var(--tone), .45), 0 8px 28px -10px rgba(17, 20, 24, .14); }
+  /* the moving light in a glass pane's rim (makeRim, in the script), under the pane's contents */
+  .rimgl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+  /* where WebGL is missing, a still glow stands in for the moving light */
+  .nogl > .rimgl { display: none; }
+  .card.nogl::after { background: linear-gradient(200deg, rgba(var(--tone), 0) 30%, rgba(var(--tone), .6) 75%, rgba(var(--tone), .95)); }
+  .card.nogl { box-shadow: inset 0 -12px 22px -14px rgba(var(--tone), .75), inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 8px 28px -10px rgba(17, 20, 24, .14); }
+  /* while the card comes or goes, the GPU draws a picture of its contents coming into focus or going out of it (see the
+     wave below); the page's own copy waits unseen until the picture is sharp, then takes over */
+  .card.revealing:not(.wiping) > :not(.rimgl):not(.card-head), .card.revealing:not(.wiping) > .card-head > :not(.x) { opacity: 0; }
+  .card.handoff > :not(.rimgl), .card.handoff > .card-head > * { transition: opacity .1s linear; }
+  .card.entering .x { opacity: 0; transition-duration: 0s; } /* not in the picture: it fades in after the contents */
+  /* the search's list, a dot's tip and a group's chip come and go as the card does (makePop, in the script) */
+  .results.revealing:not(.wiping) > .hits, .tip-in.revealing:not(.wiping) > :not(.rimgl), .focus.revealing:not(.wiping) > :not(.rimgl) { opacity: 0; }
+  .results.handoff > .hits, .tip-in.handoff > :not(.rimgl), .focus.handoff > :not(.rimgl) { transition: opacity .1s linear; }
+  .card.closing .x { opacity: 0; } /* and out first */
+  .lead { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+  .lead path { fill: none; stroke: rgb(var(--tone, 17, 20, 24)); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke .4s; }
+  .lead.draw path { animation: lead-draw .39s cubic-bezier(.23, 1, .32, 1) both; }
+  @keyframes lead-draw { from { stroke-dashoffset: 1; } }
+  .lead.back path { animation: lead-back .21s cubic-bezier(.23, 1, .32, 1) .32s both; } /* drawn in as the card goes */
+  @keyframes lead-back { to { stroke-dashoffset: 1; } }
+  @media (prefers-reduced-motion: reduce) { .lead.draw path, .lead.back path { animation: none; } }
+  .card-head { display: flex; align-items: flex-start; gap: 10px; }
+  .card-head > div { flex: 1; min-width: 0; }
+  .card h3 { font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+  .card .sub { margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+  .x { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0; border: 0;
+    border-radius: 50%; background: none; color: var(--ink-3); transition-property: background-color, color, opacity;
+    transition-duration: .15s, .15s, .22s; }
+  .x:hover { background: var(--wash-2); color: var(--ink); }
+  .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
+  .state i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-4); }
+  .state.on { color: var(--run); font-weight: 600; }
+  .state.on i { background: var(--run); border-color: var(--run); }
+  .state.kept { color: var(--ink-2); }
+  .state.kept i { border-color: var(--run); }
+  .desc { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; display: -webkit-box;
+    -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .desc.open { display: block; max-height: 34vh; overflow: auto; }
+  .links { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+  .link { padding: 4px 0; border: 0; background: none; font-size: 12px; color: var(--ink-2); text-decoration: underline;
+    text-decoration-color: rgba(var(--ink-rgb), .25); text-underline-offset: 3px; }
+  .link:hover { color: var(--ink); text-decoration-color: currentColor; }
+  .muted { font-size: 12px; color: var(--ink-3); }
+  .rel { margin-top: 14px; }
+  .rel h4 { margin-bottom: 7px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .rel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .acts { display: flex; gap: 6px; margin-top: 16px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 12.5px; font-weight: 500; text-decoration: none;
+    white-space: nowrap; transition-property: background-color, border-color, transform; transition-duration: .15s;
+    transition-timing-function: ease-out; }
+  .btn:hover { border-color: rgba(var(--ink-rgb), .32); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); border-color: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
+  .btn.trail { padding-right: 12px; }
+
+  .tip { left: 0; top: 0; pointer-events: none; }
+  /* the tip's pane pops up out of the dot below it, so it grows from its foot */
+  .tip-in { position: relative; padding: 5px 10px; border-radius: 10px; border: 1px solid transparent; color: var(--ink);
+    font-size: 12px; white-space: nowrap; transform-origin: 50% 100%; }
+  .tip small { margin-left: 7px; color: var(--ink-3); font-size: 11px; }
+  .status { left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-3); font-size: 12.5px; }
+
+  /* the theme switch, beside the search bar: light, or dark with light and ink swapped; the new theme opens out from the
+     button in a circle */
+  .theme { right: 20px; top: 20px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border-radius: 50%; border: 1px solid transparent; color: var(--ink-2); transition-property: color, transform;
+    transition-duration: .15s; transition-timing-function: ease-out; }
+  .theme:hover { color: var(--ink); }
+  .theme:active { transform: scale(.96); }
+  .theme svg { transition: transform .5s var(--out); }
+  :root[data-theme="dark"] .theme svg { transform: rotate(180deg); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+  /* glass in the dark: a smoked pane whose rim and glint catch the light without glaring */
+  :root[data-theme="dark"] .glass { background: linear-gradient(180deg, rgba(44, 48, 55, .40), rgba(24, 26, 31, .30));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(255, 255, 255, .05),
+      inset 0 0 14px rgba(255, 255, 255, .04), inset 0 -6px 12px -8px rgba(0, 0, 0, .4),
+      0 8px 28px -6px rgba(0, 0, 0, .55); }
+  :root[data-theme="dark"] .glass::before { background: radial-gradient(180px circle at var(--gx, 20%) var(--gy, 0%), rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 70%); }
+  :root[data-theme="dark"] .glass::after { background: linear-gradient(160deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .17) 35%, rgba(255, 255, 255, .08) 65%, rgba(255, 255, 255, .28)); }
+  :root[data-theme="dark"] .field-ring { background: linear-gradient(135deg, rgba(var(--ink-rgb), .5), rgba(var(--ink-rgb), .2)); }
+  :root[data-theme="dark"] .results.glass { background: linear-gradient(180deg, rgba(30, 33, 38, .74), rgba(22, 24, 28, .64)); }
+  :root[data-theme="dark"] .card.glass { background: linear-gradient(180deg, rgba(34, 37, 43, .64), rgba(20, 22, 26, .52));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18),
+      0 16px 34px -18px rgba(var(--tone), .5), 0 8px 28px -10px rgba(0, 0, 0, .6); }
+  :root[data-theme="dark"] .card.nogl { box-shadow: inset 0 -12px 22px -14px rgba(var(--tone), .75), inset 0 1px 0 rgba(255, 255, 255, .14),
+    0 8px 28px -10px rgba(0, 0, 0, .6); }
+  :root[data-theme="dark"] .card.nogl::after { background: linear-gradient(200deg, rgba(var(--tone), 0) 30%, rgba(var(--tone), .6) 75%, rgba(var(--tone), .95)); }
+  @media (prefers-reduced-motion: reduce) { .theme svg, .sessions, .sx-fold svg, .field::after, .field-ring { transition: none; } }
+  .instant, .instant * { transition: none !important; } /* set for a moment, to put something in place without moving it */
+  /* corners that bend in gradually, as on an iPhone: the curve tightens from nothing instead of jumping to a circle's, as a
+     curvature-continuous fillet does where a plain one is a quarter circle. Where the browser draws them; such a corner needs
+     about half again the radius to look as round. Pills keep their round ends. */
+  @supports (corner-shape: squircle) {
+    .sessions { border-radius: 24px; }
+    .card.glass { border-radius: 33px; }
+    .results { border-radius: 27px; }
+    .tip-in { border-radius: 15px; }
+    .glass .sx-fold { border-radius: 19px; } /* the panel's radius less its padding and rim */
+    .sessions, .card.glass, .results, .tip-in, .glass .sx-fold { corner-shape: squircle; }
+    .glass::before, .glass::after, .rimgl { corner-shape: inherit; }
+  }
+
+  @media (max-width: 900px) { .focus { top: auto; bottom: 20px; } } /* the top row has no room for it between the panel and the search */
+  @media (max-width: 760px) {
+    .theme { right: 12px; top: 12px; }
+    .search { left: 12px; right: 60px; top: 12px; width: auto; }
+    .sessions { left: 12px; right: 12px; top: 62px; width: auto; max-height: calc(100dvh - 74px); }
+    .sx-list { max-height: 22vh; } /* on a phone it spans the screen, so it leaves the network room below it */
+    .card { width: min(324px, calc(100vw - 24px)); }
+  }

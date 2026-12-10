@@ -1,0 +1,53 @@
+  addEventListener('resize', resize);
+
+  function restoreView() { // after reloading into a rebuilt page: the view from before
+    let v = null;
+    try { v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); sessionStorage.removeItem(VIEW_KEY); } catch (e) { /* none */ }
+    if (!v) return;
+    cam.yaw = Number.isFinite(v.yaw) ? v.yaw : YAW0;
+    cam.pitch = clamp(Number.isFinite(v.pitch) ? v.pitch : PITCH0, -PMAX, PMAX);
+    cam.d = clamp((Number.isFinite(v.d) ? v.d : 1) * fitD, minD(), maxD());
+    if (v.live === false) setLive(false);
+    const k = groups.findIndex(g => g.name === v.group);
+    if (k >= 0) setFocusGroup(k, false);
+    const i = v.sel ? byName.get(String(v.sel).toLowerCase()) : undefined;
+    if (i !== undefined) select(i, true);
+  }
+  function warmText() { // draw every name's text image while the page is idle, so flying in never waits on one
+    const jobs = [];
+    for (let k = 0; k < GN; k++) if (gSize[k]) jobs.push([glabel(k).toUpperCase(), `600 10.5px ${FONT}`, '74,82,94', 1.6], [plural(gSize[k]), `500 10px ${FONT}`, '120,127,138', 0]);
+    for (let i = 0; i < N; i++) jobs.push([nm(i), `500 10.5px ${FONT}`, '110,117,128', 0]);
+    let at = 0;
+    const idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
+    const step = dl => { while (at < jobs.length && dl.timeRemaining() > 2) { const j = jobs[at++]; sprite(j[0], j[1], j[2], j[3]); } if (at < jobs.length) idle(step); };
+    idle(step);
+  }
+  function init() {
+    try {
+      let fresh = null;
+      if (!loadLayout()) { fresh = placeNew(); if (!fresh) layout(); saveLayout(); }
+      savePlaces();
+      measure(); buildLinks();
+      cam.d = fitD;
+      ctx.font = `500 10.5px ${FONT}`;
+      for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
+      setLive(live);
+      restoreView(); // nothing made up on the way in: what moves is what the sessions do
+      if (fresh && fresh.length) welcome(fresh); // and what was learned since last time
+      ready = true;
+      $('status').remove();
+      connect();
+      setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 15000); // "3 min" moves on
+      if (/^https?:$/.test(location.protocol)) {
+        setInterval(watchFeed, 10000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && feed !== 'on') { tries = 1; connect(); } });
+      }
+      requestAnimationFrame(t => { last = t; frame(t); });
+      warmText();
+    } catch (err) {
+      $('status').textContent = 'Could not build the network: ' + err.message;
+      console.error(err);
+    }
+  }
+  resize();
+  setTimeout(init, 30);
