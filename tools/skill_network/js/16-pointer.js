@@ -177,10 +177,10 @@
   cv.addEventListener('wheel', e => {
     e.preventDefault();
     sense(e, performance.now());
+    if (!ready) return;
     const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * u, dy = e.deltaY * u;
     if (e.ctrlKey && !ctrlHeld) { zoomAt(e.clientX, e.clientY, Math.exp(-dy * .012)); return; } // a pinch
     if (NAV !== 'touchpad' || e.ctrlKey || e.metaKey) { zoomAt(e.clientX, e.clientY, Math.exp(-dy * .0015)); return; } // a wheel, or Ctrl/Cmd + two fingers
-    if (!ready) return;
     hideTip();
     if (e.shiftKey) { fly = null; zoomTo = null; setView(); panBy(-dx, -dy); } // Shift + two fingers slide it
     else { // two fingers turn it, the way a drag does

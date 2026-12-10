@@ -15,8 +15,9 @@
     const wait = t => new Promise(r => setTimeout(r, t));
     const ok = () => prim.ok && !RM;
     let token = 0, closing = false, glass = null, picKey = '';
-    // what it shows: its size and its contents, less the rim's canvas, whose size changes as it draws
-    const keyNow = () => pane.clientWidth + 'x' + pane.clientHeight + [...pane.children].map(c => c.classList.contains('rimgl') ? '' : c.outerHTML).join('');
+    // what it shows: the theme, how its list is scrolled (fit), its size and its contents, less the rim's canvas,
+    // whose size changes as it draws
+    const keyNow = () => (DARK ? 'd' : 'l') + fit() + pane.clientWidth + 'x' + pane.clientHeight + [...pane.children].map(c => c.classList.contains('rimgl') ? '' : c.outerHTML).join('');
     const fresh = () => !!prim.tex && picKey === keyNow(); // the picture on the GPU shows just what the pane shows now
     const put = s => { if (!prim.setPicture(s)) return false; picKey = s.key; return true; };
     function snap() { // a picture of its contents at its size now, laid out by the page's style sheet, less the glass

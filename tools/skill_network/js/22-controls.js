@@ -6,6 +6,7 @@
   $('cLang').addEventListener('click', () => { showVi = !showVi; if (sel >= 0) { renderDesc(sel); fitDesc(); measureCard(); } });
   $('fcClear').addEventListener('click', () => { setFocusGroup(-1, false); touched(); });
   addEventListener('keydown', e => {
+    if (!ready) return;
     const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'Escape') {
       if (typing) e.target.blur(); else if (sel >= 0) select(-1); else if (focusGroup >= 0) setFocusGroup(-1, false);

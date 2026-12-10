@@ -91,7 +91,13 @@
       // and the glass draws up into the bar as the front gets back to the button
       setTimeout(() => { if (me === token) unroll(body, false, { height: '0px' }, 220, () => folded(me), p, SHUT); }, Math.max(0, back - 220));
     }
-    return { open, close };
+    // the theme changed while it comes or goes: its picture shows the old colours, so the page's own copy takes over
+    // now as it opens, and folding, the glass draws up empty
+    function retheme() {
+      if (!p.classList.contains('revealing')) return;
+      if (p.classList.contains('folded')) { rim.set('texOn', 0); rim.now(); } else settle(token);
+    }
+    return { open, close, retheme };
   })();
   // The panel down to its title bar, and the next visit opens it the same way; on opening the page it is put in place,
   // unmoving. Without the GPU, or with less motion wanted, its list rolls up into the bar and out again.

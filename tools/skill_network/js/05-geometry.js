@@ -46,6 +46,8 @@
     CX0 = (stage.l + stage.r) / 2; CY0 = (stage.t + stage.b) / 2;
     FL = Math.max(80, Math.min(stage.r - stage.l, stage.b - stage.t) / 2) / Math.tan(FOV / 2);
     paintSky(); measureCard(); dirty = true;
+    // setting a canvas's size clears it (to black: it has no alpha), so it is drawn again before the browser shows it
+    if (ready) { beatSkip = 1e9; draw(performance.now()); }
   }
   function paintSky() {
     const g = sky.getContext('2d');

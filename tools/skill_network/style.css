@@ -43,6 +43,7 @@
     font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #net { cursor: grab; touch-action: none; outline: none; }
+  #net:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; } /* it fills the window: the ring goes inside */
   #net.drag { cursor: grabbing; }
   #net.hot { cursor: pointer; }
   .ui { position: fixed; z-index: 2; }

@@ -840,6 +840,12 @@ class CloudStreams:
         for p in [p for p in self.keys if p not in names]:
             del self.keys[p]
             self.files.pop(p, None)
+        # a session whose stream is gone and that has said nothing for a long while is forgotten; if its stream comes
+        # back, it starts afresh, with what came before taken as state
+        alive = {f['sid'] for f in self.files.values()}
+        for sid in [s for s, tr in self.trackers.items() if s not in alive and now - tr.last > CLOUD_TURN]:
+            del self.trackers[sid]
+            self.seen.pop(sid, None)
 
     def pull(self, path, now):
         f = self.files[path]
@@ -945,8 +951,13 @@ class Hub:
             for q in self.clients:
                 try:
                     q.put_nowait(msg)
-                except queue.Full:  # a page that stopped reading
-                    pass
+                except queue.Full:  # a page that fell behind: what it missed is stale, so it skips to the state now
+                    while True:
+                        try:
+                            q.get_nowait()
+                        except queue.Empty:
+                            break
+                    q.put_nowait(sse('state', self.state))
 
 
 def sse(event, data):

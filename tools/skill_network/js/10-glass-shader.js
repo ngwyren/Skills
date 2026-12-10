@@ -177,6 +177,7 @@ void main() {
     st.ok = true;
     c.addEventListener('webglcontextlost', () => { // the GPU was reset: fall back to the plain glass from here on
       st.ok = false; st.setPicture = () => false; st.keepOld = st.dropOld = () => {};
+      st.draw = st.now = () => {}; // tweens still settle on their timers
       cancelAnimationFrame(st.raf); st.raf = 0; onFail();
     }, { once: true });
     st.setPicture = s => { // a picture of the contents (snapCard) for the GPU, with its smaller copies for the blur

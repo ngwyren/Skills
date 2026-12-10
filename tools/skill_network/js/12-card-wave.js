@@ -55,7 +55,7 @@
       card.classList.remove('handoff'); card.classList.add('revealing');
       if (kind === 'open') card.classList.add('entering');
       const pic = snapCard(); // the new contents, laid out while the old ones go
-      if (kind === 'open' && !held) { // nothing shows until the picture is ready
+      if (kind === 'open' && !held && !was) { // nothing shows until the picture is ready (a card reopened as it went is still in view)
         if (glass) glass.cancel();
         glass = card.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
       }

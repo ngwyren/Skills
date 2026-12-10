@@ -45,6 +45,7 @@
   if (window.ResizeObserver) new ResizeObserver(() => { // where the sessions panel is, read when its size changes, not each frame
     const r = $('sessions').getBoundingClientRect();
     panelBox = r.width && r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+    dirty = true; // the card may have to move out of its way
   }).observe($('sessions'));
   const toneOf = i => (RUN[i] ? TINT[i] : MONO); // a skill in use shows its session's colour; one no session uses, ink
   function setTone(i) {

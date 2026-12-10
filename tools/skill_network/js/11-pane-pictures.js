@@ -31,6 +31,10 @@
     return snapGen;
   }
   function staleCard() { snapGen++; keepFresh(); } // something outside the card changed its look: the theme
+  { // a scrolled description: what the card shows changed, with nothing in it changed
+    let t = 0;
+    $('cDesc').addEventListener('scroll', () => { snapGen++; clearTimeout(t); t = setTimeout(keepFresh, 150); }, { passive: true });
+  }
   // while the card is open its picture is kept up to date, a moment after the contents change, when the page is idle
   function keepFresh() {
     if (freshT || card.hidden) return;

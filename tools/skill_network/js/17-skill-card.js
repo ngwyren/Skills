@@ -28,6 +28,13 @@
   }
   function select(i, go, from) {
     const inside = card.contains(document.activeElement);
+    if (i >= 0 && i === sel && !card.hidden && !wave.closing) { // the open skill again: its card stays as it is
+      hideTip();
+      if (from) returnTo = from;
+      if (from || inside) card.focus({ preventScroll: true });
+      if (go) flyToNeuron(i);
+      return;
+    }
     sel = i; nbr = new Set(i >= 0 ? adj[i].map(a => a[0]) : []); dirty = true;
     hideTip();
     if (i < 0) {

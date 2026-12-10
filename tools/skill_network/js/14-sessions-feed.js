@@ -49,7 +49,7 @@
   };
   const usedNow = s => new Set((s.skills || []).map(k => skillIndex(k.name)).filter(i => i >= 0)); // the ones it takes up in this turn
   function fire(own, c) {
-    if (RM || !own.length) return;
+    if (RM || document.hidden || !own.length) return; // hidden, no frames would play it: it would all land at once later
     const t = performance.now();
     let budget = 8;
     own.slice(0, 6).forEach((i, n) => {
@@ -118,7 +118,7 @@
       if (i < 0) return;
       const before = a.again ? [] : own.filter(j => j !== i);
       // moving on from the skill before: a signal runs across to the new one
-      if (before.length && !RM) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100, c });
+      if (before.length && !RM && !document.hidden) signals.push({ a: before[0], b: i, t0: performance.now(), dur: 1100, c });
     } else if (a.type === 'tool' && s && s.busy && !a.skill) { const now = usedNow(s); fire(own.filter(i => now.has(i)), c); } // a step of work: the skills it uses in this turn fire
     dirty = true;
   }
@@ -154,13 +154,30 @@
     box.append(code, b);
     return box;
   }
-  let shownKey = '';
-  function renderSessions() {
+  let shownKey = '', sxWait = false;
+  // force: rebuild now (the theme changed), keeping the keyboard focus on the same control
+  function renderSessions(force = false) {
     const key = JSON.stringify([feed, jumping, sessions.map(s => [s.id, s.name, s.busy, s.cloud, s.steps, s.status, ago(s.cloud ? s.last : s.since || s.last),
       s.tool && s.tool.name, s.tool && s.tool.detail, (s.loaded || []).map(k => k.name), (s.skills || []).map(k => k.name)])]);
     if (key === shownKey) return; // nothing new to show: leave the panel alone
+    const ul = $('sxList'), busyHere = () => ul.contains(document.activeElement) || ul.matches(':hover');
+    if (!force && busyHere()) { // rebuilt now, the control under the pointer or the focus would go: wait for them to leave
+      if (!sxWait) {
+        sxWait = true;
+        const go = e => {
+          if (e.type === 'focusout' && ul.contains(e.relatedTarget)) return;
+          if (e.type === 'pointerleave' && ul.contains(document.activeElement)) return;
+          ul.removeEventListener('focusout', go); ul.removeEventListener('pointerleave', go);
+          sxWait = false; renderSessions();
+        };
+        ul.addEventListener('focusout', go); ul.addEventListener('pointerleave', go);
+      }
+      return;
+    }
+    const box = $('sessions'), ctl = () => [...box.querySelectorAll('button, a')], at = ctl().indexOf(document.activeElement);
     shownKey = key;
-    const ul = $('sxList'), note = $('sxNote'), n = sessions.length, working = sessions.filter(s => s.busy).length;
+    if (at >= 0) queueMicrotask(() => { const b = ctl()[at]; if (b) b.focus({ preventScroll: true }); }); // once rebuilt
+    const note = $('sxNote'), n = sessions.length, working = sessions.filter(s => s.busy).length;
     ul.replaceChildren(); note.replaceChildren();
     $('feed').classList.toggle('on', feed === 'on');
     $('feedText').textContent = jumping ? 'Server found' : FEED[feed];
@@ -271,7 +288,7 @@
     try {
       if (sessionStorage.getItem(RELOAD_KEY) === built) return;
       sessionStorage.setItem(RELOAD_KEY, built);
-      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ yaw: cam.yaw, pitch: cam.pitch, d: cam.d / fitD, live,
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ yaw: cam.yaw, pitch: cam.pitch, d: cam.d / fitD, tx: cam.tx, ty: cam.ty, tz: cam.tz, live,
         sel: sel >= 0 ? nm(sel) : '', group: focusGroup >= 0 ? groups[focusGroup].name : '' }));
     } catch (e) { return; } // no storage: stay on this copy rather than risk reloading over and over
     reloadWait = -1;

@@ -10,8 +10,12 @@
     themeBtn.setAttribute('aria-pressed', String(dark));
     if (sel >= 0) { setTone(sel); renderRel(sel); renderRun(sel); rim.draw(); staleCard(); }
     for (const r of paneRims) { r.tone = inkTone(); r.draw(); }
-    shownKey = ''; renderSessions();
+    shownKey = ''; renderSessions(true);
     dirty = true; if (ready) draw(performance.now()); // the new colours are in place for the reveal's first frame
+    if (ready) warmText(); // the names' images again, in the new colours
+    // panes on their way in show a picture of their contents: one in the new colours
+    sxPop.retheme(); resPop.refresh(); fcPop.refresh(); tipPop.refresh();
+    if (card.classList.contains('revealing')) snapCard().then(s => { if (s && card.classList.contains('revealing')) rim.setPicture(s); });
   }
   themeBtn.setAttribute('aria-pressed', String(DARK));
   themeBtn.addEventListener('click', () => { // the new theme opens out from the button in a circle

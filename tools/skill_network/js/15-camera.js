@@ -96,12 +96,15 @@
     if (gap > 2 && gap < 60) { BEATS[beatN] = gap; beatN = (beatN + 1) % BEATS.length; }
     let beat = Infinity;
     for (let k = 0; k < BEATS.length; k++) if (BEATS[k] < beat) beat = BEATS[k];
-    if (++beatSkip < Math.max(1, Math.round(1000 / beat / 60))) { requestAnimationFrame(frame); return; } // refreshes per drawn frame
+    // refreshes per drawn frame: 1 up to about 100 Hz, 2 at 120 and 144 Hz, 3 at 165 Hz, 4 at 240 Hz
+    if (++beatSkip < Math.max(1, Math.floor(1000 / beat / 60 + .25))) { requestAnimationFrame(frame); return; }
     beatSkip = 0;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
     const moving = stepCam(dt), busy = stepLive(dt, now), born = stepBirths(now);
     PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
-    if (moving || busy || born || dirty) { draw(now); dirty = labelsMoving; } // names still fading in or out want more frames
+    // a card crossing to the other side of its dot, and names still fading in or out, want more frames; a redraw asked
+    // for while drawing (a name lit under a still pointer) is kept for the next one
+    if (moving || busy || born || dirty || cross) { dirty = false; draw(now); dirty = dirty || labelsMoving; }
     requestAnimationFrame(frame);
   }
 
