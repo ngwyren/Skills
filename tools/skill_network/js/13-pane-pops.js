@@ -58,6 +58,7 @@
     }
     async function open() { // it comes, comes back as it went, or, showing, takes new contents in over the old ones
       if (!ok()) return;
+      host.style.pointerEvents = '';
       // still veiled from an opening a moment ago that had no picture yet: this is still the opening
       const coming = host.hidden || (!!glass && +getComputedStyle(pane).opacity === 0);
       const me = ++token, was = closing;
@@ -87,9 +88,10 @@
     async function close() {
       if (!ok() || host.hidden || closing) return;
       const me = ++token; closing = true;
+      host.style.pointerEvents = 'none'; // going: clicks reach what is under it
       const done = () => {
         if (me !== token) return;
-        closing = false; host.hidden = true;
+        closing = false; host.hidden = true; host.style.pointerEvents = '';
         pane.classList.remove('revealing', 'handoff'); if (glass) { glass.cancel(); glass = null; }
         prim.set('texOn', 0); prim.set('halo', 0); prim.set('flash', 0); prim.set('prog', 0); prim.dropOld();
       };

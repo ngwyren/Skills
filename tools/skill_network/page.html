@@ -15,7 +15,7 @@
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="net" tabindex="0" role="img"
-  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each time a Claude session starts working it draws a colour at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group; the arrow keys rotate too."></canvas>
+  aria-label="Your Claude Code skills as a 3D network: each dot is a skill, skills from one source gather in a cluster, and a thin line joins two related skills. Each time a Claude session starts working it draws a colour at random; a skill it has taken up turns that colour, and each step the session takes fires it: impulses run along its lines to the skills closest to it. Every other skill stays grey. The sessions are listed at the top left. With a mouse, drag with the middle button to rotate (with Shift to move, with Ctrl to zoom) and scroll to zoom; with a touchpad, swipe with two fingers to rotate (with Shift to move) and pinch to zoom. The page tells which of the two you are using. Click a skill to fly in and open it, click a group name to show just that group. From the keyboard: the arrow keys rotate, + and - zoom, 0 resets the view, Space pauses the motion, / goes to search, Esc closes the card or the group."></canvas>
 <h1 class="sr-only">Skills Network</h1>
 
 <section class="ui panel glass sessions" id="sessions" aria-labelledby="sxTitle">
@@ -38,12 +38,14 @@
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.6 10.6 3.4 3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list"
       autocomplete="off" spellcheck="false" placeholder="Search skills or groups" aria-label="Search skills or groups">
+    <kbd class="key" aria-hidden="true" title="Press / to search">/</kbd>
     <span class="field-ring" aria-hidden="true"></span>
   </label>
   <div class="results glass" id="resPane" hidden>
     <canvas class="rimgl" aria-hidden="true"></canvas>
     <ul class="hits" id="results" role="listbox" aria-label="Matches"></ul>
   </div>
+  <span class="sr-only" id="hitSay" role="status"></span>
 </div>
 
 <div class="ui glass focus" id="focusChip" hidden>

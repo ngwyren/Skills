@@ -9,7 +9,7 @@
     if (!ready) return;
     const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'Escape') {
-      if (typing) e.target.blur(); else if (sel >= 0) select(-1); else if (focusGroup >= 0) setFocusGroup(-1, false);
+      if (typing) cv.focus({ preventScroll: true }); else if (sel >= 0) select(-1); else if (focusGroup >= 0) setFocusGroup(-1, false);
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;

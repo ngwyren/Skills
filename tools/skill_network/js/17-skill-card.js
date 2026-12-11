@@ -23,7 +23,7 @@
       list.replaceChildren(...chips);
       if (had) card.focus({ preventScroll: true });
     }
-    setText($('cRelTitle'), rel.length > 8 ? `Related · ${rel.length}` : 'Related');
+    setText($('cRelTitle'), rel.length > 8 ? `Related · 8 of ${rel.length}` : 'Related');
     if ($('cRel').hidden !== !rel.length) $('cRel').hidden = !rel.length;
   }
   function select(i, go, from) {
@@ -78,7 +78,8 @@
     flyTo(0, 0, 0, fitD, PITCH0); touched();
   }
   function setLive(on) {
-    live = on; // Space stops and starts the slow turn
+    live = on; // Space stops and starts the slow turn, and the impulses with it
+    if (!on) impulses.length = 0;
     dirty = true;
   }
 

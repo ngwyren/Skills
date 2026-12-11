@@ -34,6 +34,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 import webbrowser
 import zlib
@@ -966,6 +967,7 @@ def sse(event, data):
 
 def watch(feed, hub, halt):
     reg, app, cloud, trackers, sent = Registry(feed.claude), AppList(app_dir()), CloudList(app_dir()), {}, None
+    last_err = None  # the last failure logged: one that comes back every pass is logged once
     streams = CloudStreams(app_dir(), feed)
     while not halt.is_set():
         try:
@@ -1015,8 +1017,12 @@ def watch(feed, hub, halt):
             if key != sent:
                 sent = key
                 hub.publish('state', {'sessions': views, 'at': now, 'source': source, 'built': feed.built})
-        except Exception as e:  # one odd file must not stop the watch
-            log(f'watch: {e!r}')
+            last_err = None
+        except Exception:  # one odd file must not stop the watch
+            tb = traceback.format_exc()
+            if tb != last_err:
+                last_err = tb
+                log('watch failed:\n' + tb.rstrip())
         halt.wait(POLL)
 
 
@@ -1126,8 +1132,13 @@ def stop(port):
     except OSError as e:
         print(f'could not stop it: {e}')
         return 1
-    print('skill-live stopped.')
-    return 0
+    for _ in range(50):  # wait until it has let go of the port, so a start right after does not find it still there
+        if not running(port):
+            print('skill-live stopped.')
+            return 0
+        time.sleep(.1)
+    print('skill-live was asked to stop but still answers.')
+    return 1
 
 
 def detach(a, page, url):

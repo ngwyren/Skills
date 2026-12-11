@@ -53,7 +53,7 @@
   const usedNow = s => new Set((s.skills || []).map(k => skillIndex(k.name)).filter(i => i >= 0)); // the ones it takes up in this turn
   const IMP_KEPT = .6; // how bright an impulse from a skill only kept in context is, against one in use now
   function fire(own, c, now) { // own: the session's skills, the latest first; now: those it uses in this turn
-    if (RM || document.hidden || !own.length) return; // hidden, no frames would play it: it would all land at once later
+    if (RM || !live || document.hidden || !own.length) return; // paused, or hidden, no frames would play it: it would all land at once later
     const t = performance.now(), order = [...own.filter(i => now.has(i)), ...own.filter(i => !now.has(i))];
     let budget = 10;
     order.slice(0, 6).forEach((i, n) => {
@@ -143,7 +143,7 @@
   // a skill as a chip that flies to it; in use now, filled in the session's colour, and kept from earlier, outlined in it
   function skillChip(i, on, title, c, kept) {
     const b = el('button', 'chip' + (on ? ' on' : kept ? ' kept' : ''), nm(i));
-    b.type = 'button'; b.title = title;
+    b.type = 'button'; b.title = nm(i) + (title ? ' — ' + title : '');
     if (on || kept) setRun(b, c || TINT[i]);
     b.addEventListener('click', () => { setFocusGroup(-1, false); select(i, true); touched(); });
     return b;
@@ -153,8 +153,9 @@
     const box = el('div', 'cmd'), code = el('code', '', cmd), b = el('button', 'copy', 'Copy');
     b.type = 'button';
     b.addEventListener('click', () => {
-      const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
-      if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(done, () => pickText(code)); else pickText(code);
+      const say = (t, ms) => { clearTimeout(b._t); b.textContent = t; b._t = setTimeout(() => { b.textContent = 'Copy'; }, ms); };
+      const manual = () => { pickText(code); say('Press ⌘C', 2400); }; // the clipboard refused: the command is selected instead
+      if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(() => say('Copied', 1600), manual); else manual();
     });
     box.append(code, b);
     return box;
@@ -217,7 +218,12 @@
       }
       if (used.length) {
         const chips = el('span', 'chips'), now = usedNow(s);
+        const isNow = k => k.i >= 0 && now.has(k.i), first = used.filter(isNow), rest = used.filter(k => !isNow(k));
+        const both = s.busy && first.length && rest.length; // the two kinds told apart in words, where both show
+        used.length = 0; used.push(...first, ...rest);
         for (const k of used) {
+          if (both && k === first[0]) chips.append(el('span', 'lbl', 'Now'));
+          if (both && k === rest[0]) chips.append(el('span', 'lbl', 'Earlier'));
           const how = VIA[k.via] || '';
           if (k.i >= 0) chips.append(now.has(k.i) ? skillChip(k.i, s.busy, 'In use now: ' + how, hue(s))
             : skillChip(k.i, false, `In its context from earlier (${how}), not used in this turn`, hue(s), s.busy));

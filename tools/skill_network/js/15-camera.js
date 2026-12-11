@@ -84,7 +84,7 @@
     }
     return moving;
   }
-  let last = 0, frameDt = 0;
+  let last = 0, frameDt = 0, frameErr = false;
   // How fast the screen refreshes: the shortest gap between calls of late. On a faster screen than 60 Hz the network is
   // drawn about 60 times a second (every other refresh at 120 or 144 Hz), as Safari does on a Mac: each frame then has
   // twice the time, and the glass over the moving network is worked out half as often, so frames stop being missed.
@@ -99,12 +99,16 @@
     // refreshes per drawn frame: 1 up to about 100 Hz, 2 at 120 and 144 Hz, 3 at 165 Hz, 4 at 240 Hz
     if (++beatSkip < Math.max(1, Math.floor(1000 / beat / 60 + .25))) { requestAnimationFrame(frame); return; }
     beatSkip = 0;
-    const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
-    const moving = stepCam(dt), busy = stepLive(dt, now), born = stepBirths(now);
-    PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
-    // a card crossing to the other side of its dot, and names still fading in or out, want more frames; a redraw asked
-    // for while drawing (a name lit under a still pointer) is kept for the next one
-    if (moving || busy || born || dirty || cross) { dirty = false; draw(now); dirty = dirty || labelsMoving; }
+    try {
+      const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; frameDt = dt;
+      const moving = stepCam(dt), busy = stepLive(dt, now), born = stepBirths(now);
+      PULSE = RM || !live ? 0 : .5 - .5 * Math.cos(now * TAU / 1400); // one breath every 1.4 s
+      // a card crossing to the other side of its dot, and names still fading in or out, want more frames; a redraw asked
+      // for while drawing (a name lit under a still pointer) is kept for the next one
+      if (moving || busy || born || dirty || cross) { dirty = false; draw(now); dirty = dirty || labelsMoving; }
+    } catch (err) { // said once, and the next frame tries again: one bad frame must not stop the network for good
+      if (!frameErr) { frameErr = true; console.error('skill-net: a frame failed', err); showStatus('Something went wrong drawing the network. Reload the page.'); }
+    }
     requestAnimationFrame(frame);
   }
 

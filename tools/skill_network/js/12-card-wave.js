@@ -10,7 +10,7 @@
   // Nothing moves or resizes the card meanwhile: the browser only composites, and the drawing is on the GPU.
   const wave = (() => {
     let closing = false, token = 0, glass = null;
-    const outCubic = u => 1 - (1 - u) ** 3;
+    const outCubic = u => 1 - (1 - u) ** 3, smooth = u => u * u * (3 - 2 * u);
     const PACE = 1.4, ms = t => t * PACE; // gob's times, played a little slower (the CSS for the leader and the close button too)
     const REVEAL = 1.5, rv = t => ms(t) * REVEAL; // contents coming in, opening or another skill's, slower again, so the eye can follow
     const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -94,7 +94,7 @@
       // a picture of what it shows, unless the GPU has one: the gathering gives it the time
       let ok = card.classList.contains('revealing') || fresh();
       const pic = ok ? null : snapCard();
-      await wait(ms(130));
+      await wait(ms(ok ? 60 : 130)); // with a picture already, the front sets off sooner: a long gather read as a stall
       if (me !== token) return;
       if (!ok) {
         const s = await Promise.race([pic, wait(60)]);
@@ -105,9 +105,13 @@
         if (!card.classList.contains('revealing')) {
           card.classList.remove('handoff'); card.classList.add('revealing'); rim.set('prog', 1); rim.set('texOn', 1);
         }
-        rim.set('halo', 1);
+        rim.tween('halo', 1, ms(60), smooth);
         fade(0, ms(65), ms(200), 'cubic-bezier(.33, 1, .68, 1)', true);
-        await rim.tween('prog', 0, ms(265));
+        // the front goes back across at an even pace, from no further than where it shows the whole card (as makePop's)
+        const P0 = Math.min(rim.prog, .59), x0 = 1 - (1 - P0) ** 3;
+        const across = u => { const x = x0 * (1 - smooth(u)); return P0 ? 1 - (1 - Math.cbrt(1 - x)) / P0 : 1; };
+        rim.set('prog', P0);
+        await rim.tween('prog', 0, ms(265), across);
       } else {
         fade(0, ms(200), 0, 'cubic-bezier(.4, 0, 1, 1)', true);
         await wait(ms(220));

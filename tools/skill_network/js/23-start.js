@@ -49,7 +49,7 @@
         });
       }
       ready = true;
-      $('status').remove();
+      $('status').hidden = true; // kept, to say so if something fails later
       connect();
       setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 15000); // "3 min" moves on
       if (/^https?:$/.test(location.protocol)) {
@@ -59,8 +59,8 @@
       requestAnimationFrame(t => { last = t; frame(t); });
       warmText();
     } catch (err) {
-      $('status').textContent = 'Could not build the network: ' + err.message;
-      console.error(err);
+      console.error('skill-net: could not build the network', err);
+      showStatus('Could not build the network. Reload the page; the details are in the browser console.');
     }
   }
   resize();

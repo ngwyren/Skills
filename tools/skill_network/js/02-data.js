@@ -19,24 +19,19 @@
     GREY = DARK ? '116,124,135' : '150,157,167'; // everything that is not running
     BG = DARK ? '14,16,19' : '255,255,255';
     NAME_C = DARK ? '163,170,180' : '96,103,114'; GROUP_C = DARK ? '186,192,201' : '74,82,94'; // names, group names
-    COUNT_C = DARK ? '130,138,149' : '120,127,138'; FAR_C = DARK ? '146,154,165' : '110,117,128'; // counts, names flown in
+    COUNT_C = DARK ? '130,138,149' : '96,103,114'; FAR_C = DARK ? '146,154,165' : '96,103,114'; // counts, names flown in
     HOT_C = `rgba(${NAME_C},.75)`; // the links of the skill picked
   }
   palette();
   const lum = c => c.split(',').reduce((s, v, k) => { v /= 255; return s + [.2126, .7152, .0722][k] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
   function setRun(el, c) { // a colour something runs in, with the text that reads on it
-    el.style.setProperty('--run', `rgb(${c})`); el.style.setProperty('--run-ink', lum(c) > .4 ? '#111418' : '#fff');
+    const L = lum(c), dark = (L + .05) / .0566 > 1.05 / (L + .05); // .0566: the luminance of #111418, plus .05
+    el.style.setProperty('--run', `rgb(${c})`); el.style.setProperty('--run-ink', dark ? '#111418' : '#fff');
   }
   const mix =(a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
   const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
     encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
   const fileUri = i => D.repo + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
-  const findSkill = v => {
-    v = v.trim().toLowerCase();
-    if (!v) return -1;
-    const i = byName.get(v);
-    return i !== undefined ? i : nodes.findIndex(n => n[0].toLowerCase().includes(v));
-  };
   function rng(a) {
     return () => {
       a = (a + 0x6D2B79F5) | 0;

@@ -243,8 +243,9 @@ def parse(path):
             try:
                 d = yaml.safe_load(fm)
                 meta = d if isinstance(d, dict) else {}
-            except Exception:
+            except Exception as e:  # read as plain lines below, and said, so the SKILL.md can be put right
                 meta = {}
+                warn.append(f'bad YAML front matter in {os.path.relpath(path, R)}: {str(e).splitlines()[0]}')
         for key in ('name', 'description'):
             if not isinstance(meta.get(key), str) or not meta.get(key):
                 mm = re.search(rf'^{key}:[ \t]*(.*(?:\n[ \t]+.*)*)', fm, re.M)
@@ -368,9 +369,12 @@ def short(desc, n=140):
 
 
 def write(path, text):
+    """Written whole or not at all: skill_live.py may be serving the file as it is rewritten."""
     written.add(key(path))
-    with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(text.rstrip('\n') + '\n')
+    os.replace(tmp, path)
 
 
 for s in skills:
@@ -448,7 +452,12 @@ en_key = lambda text: hashlib.sha1(text.encode('utf-8')).hexdigest()[:12]
 try:
     with open(VI_FILE, encoding='utf-8') as f:
         VI = json.load(f)
-except (OSError, ValueError):
+except FileNotFoundError:
+    VI = {}
+except ValueError as e:  # a typo there would drop every Vietnamese description without a word
+    sys.exit(f'tools/skills_vi.json is not valid JSON ({e}); fix it and run again.')
+except OSError as e:
+    warn.append(f'could not read {VI_FILE}: {e}')
     VI = {}
 vi = {s['name']: VI[s['name']]['vi'] for s in skills if isinstance(VI.get(s['name']), dict)
       and VI[s['name']].get('en') == en_key(s['desc']) and VI[s['name']].get('vi')}
@@ -503,10 +512,22 @@ os.makedirs(os.path.join(OBS, 'snippets'), exist_ok=True)
 
 
 def update_json(path, change):
-    data = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+    """Change an Obsidian settings file in place; one that is not JSON is left as it is, and said."""
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        data = {}
+    except ValueError:
+        warn.append(f'{path} is not valid JSON: left as it is')
+        return
+    if not isinstance(data, dict):
+        data = {}
     change(data)
-    with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
 
 
 # Group notes are white. Skills are electric blue like the links, unless --group-colours gives each group its colour.

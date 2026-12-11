@@ -73,8 +73,13 @@
     try {
       const v = [];
       for (let i = 0; i < N; i++) v.push(+X[i].toFixed(1), +Y[i].toFixed(1), +Z[i].toFixed(1));
-      localStorage.setItem(layoutKey(), JSON.stringify(v));
-    } catch (e) { /* ignore */ }
+      const keep = layoutKey(); // the layouts of networks before this one are of no more use: they would fill the storage
+      for (let k = localStorage.length - 1; k >= 0; k--) {
+        const n = localStorage.key(k);
+        if (n && n.startsWith('skill-net3d-layout:') && n !== keep) localStorage.removeItem(n);
+      }
+      localStorage.setItem(keep, JSON.stringify(v));
+    } catch (e) { console.warn('skill-net: could not keep the layout for the next visit', e); }
   }
   // A rebuilt network keeps its shape: each skill's place is kept by name, so a skill learned since the page was last open
   // is laid in beside the skills it is closest to, and the rest stay where they were instead of being laid out anew.

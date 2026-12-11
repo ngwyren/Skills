@@ -8,4 +8,5 @@
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const NF = new Intl.NumberFormat('en-US'), fmt = n => NF.format(n);
+  const showStatus = text => { const s = $('status'); if (s) { s.hidden = false; s.textContent = text; } }; // the line in the middle of the page
 
