@@ -139,7 +139,7 @@
   };
   const STATUS = { busy: 'Working', idle: 'Idle' };
   const VIA = { Skill: 'called with the Skill tool', '/': 'called with a slash command', file: 'a file in it was read or edited' };
-  const FEED = { on: 'Live', wait: 'Connecting…', lost: 'Reconnecting…', off: 'Offline' };
+  const FEED = { on: 'Live', wait: 'Connecting…', lost: 'Reconnecting…', off: 'Offline', site: 'Not live here' };
   // a skill as a chip that flies to it; in use now, filled in the session's colour, and kept from earlier, outlined in it
   function skillChip(i, on, title, c, kept) {
     const b = el('button', 'chip' + (on ? ' on' : kept ? ' kept' : ''), nm(i));
@@ -234,6 +234,7 @@
       ul.append(li);
     }
     if (feed === 'on' && !n) note.textContent = 'No session is working right now.';
+    else if (feed === 'site') note.textContent = 'This copy is on the web, so the Claude sessions do not show here: they light up the network live on its owner\'s Mac.';
     else if (feed === 'lost' || feed === 'off') {
       const url = `http://127.0.0.1:${LIVE.port}/`, a = el('a', '', url);
       a.href = url;
@@ -264,6 +265,7 @@
   }
   let es = null, tries = 0, retryTimer = 0, heard = 0;
   function connect() { // follow the server's feed; when it drops, keep trying, a little slower each time
+    if (D.site) { setFeed('site'); return; } // the copy on the web: the sessions are on the owner's machine only
     if (!/^https?:$/.test(location.protocol)) { setFeed('off'); probe(); return; }
     clearTimeout(retryTimer);
     if (es) es.close();

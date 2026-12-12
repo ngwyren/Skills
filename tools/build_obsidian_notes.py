@@ -1,6 +1,6 @@
 """Write every skill in this repo into an Obsidian vault, so Graph view shows them as a network.
 
-    python tools/build_obsidian_notes.py "<vault>" [skills-repo] [--group-colours]
+    python tools/build_obsidian_notes.py "<vault>" [skills-repo] [--group-colours] [--site]
     uv run --with pyyaml python tools/build_obsidian_notes.py "<vault>"
 
 What it writes:
@@ -14,6 +14,8 @@ What it writes:
 - The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
   (switched on in appearance.json): black sky, electric-blue links, blue skill nodes and white group notes.
   --group-colours gives each group its own colour instead.
+- --site: skill-network.html for the web (GitHub Pages, see tools/publish_site.py): no paths on this machine,
+  SKILL.md links go to the repository on GitHub, and the page says the sessions show only on the owner's machine.
 
 <vault>/Skills is rewritten on each run, and notes of skills that are gone are removed. The script only touches
 it if it made it (marker file inside).
@@ -35,6 +37,7 @@ import urllib.parse
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
 GROUP_COLOURS = '--group-colours' in sys.argv[1:]
+SITE = '--site' in sys.argv[1:]
 if not ARGS:
     sys.exit(__doc__)
 VAULT = ARGS[0]
@@ -461,8 +464,20 @@ except OSError as e:
     VI = {}
 vi = {s['name']: VI[s['name']]['vi'] for s in skills if isinstance(VI.get(s['name']), dict)
       and VI[s['name']].get('en') == en_key(s['desc']) and VI[s['name']].get('vi')}
-net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': REPO_URL,
-       'live': {'port': LIVE_PORT, 'cmd': LIVE_CMD},
+def web_repo():
+    """The repository's files on GitHub, e.g. https://github.com/owner/name/blob/main, for the page on the web."""
+    slug = os.environ.get('GITHUB_REPOSITORY')  # set where GitHub Actions builds it
+    if not slug:
+        m = re.search(r'github\.com[:/](.+?)(?:\.git)?$', git('remote', 'get-url', 'origin').strip())
+        slug = m and m.group(1)
+    if not slug:
+        sys.exit('--site: no GitHub repository found (no origin remote on github.com)')
+    branch = os.environ.get('GITHUB_REF_NAME') or git('rev-parse', '--abbrev-ref', 'HEAD').strip()
+    return f'https://github.com/{slug}/blob/{branch}'
+
+
+net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': web_repo() if SITE else REPO_URL,
+       'live': {'port': LIVE_PORT} if SITE else {'port': LIVE_PORT, 'cmd': LIVE_CMD}, 'site': SITE,
        'groups': [{'name': n, 'label': PAGE_NAME[n][0] if n in PAGE_NAME else n, 'color': '#' + G[n]['color'].lower(),
                    'source': PAGE_NAME[n][1] if n in PAGE_NAME else G[n]['label']} for n in order],
        'nodes': [[s['name'], gi[s['group']], s['desc'], vi.get(s['name'], '')] for s in skills],

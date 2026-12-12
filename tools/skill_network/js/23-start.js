@@ -52,7 +52,7 @@
       $('status').hidden = true; // kept, to say so if something fails later
       connect();
       setInterval(() => { if (!$('sessions').contains(document.activeElement)) renderSessions(); }, 15000); // "3 min" moves on
-      if (/^https?:$/.test(location.protocol)) {
+      if (/^https?:$/.test(location.protocol) && !D.site) {
         setInterval(watchFeed, 10000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden && feed !== 'on') { tries = 1; connect(); } });
       }
