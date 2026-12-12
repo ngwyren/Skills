@@ -234,7 +234,7 @@
       ul.append(li);
     }
     if (feed === 'on' && !n) note.textContent = 'No session is working right now.';
-    else if (feed === 'site') note.textContent = 'This copy is on the web, so the Claude sessions do not show here: they light up the network live on its owner\'s Mac.';
+    else if (feed === 'site') note.textContent = 'The Claude sessions light up this network live on its owner\'s Mac, while the live server runs there.';
     else if (feed === 'lost' || feed === 'off') {
       const url = `http://127.0.0.1:${LIVE.port}/`, a = el('a', '', url);
       a.href = url;
@@ -265,19 +265,20 @@
   }
   let es = null, tries = 0, retryTimer = 0, heard = 0;
   function connect() { // follow the server's feed; when it drops, keep trying, a little slower each time
-    if (D.site) { setFeed('site'); return; } // the copy on the web: the sessions are on the owner's machine only
-    if (!/^https?:$/.test(location.protocol)) { setFeed('off'); probe(); return; }
+    // the copy on the web reaches across to the server on this machine, which lets that one page in; elsewhere it only waits
+    if (!D.site && !/^https?:$/.test(location.protocol)) { setFeed('off'); probe(); return; }
     clearTimeout(retryTimer);
     if (es) es.close();
-    setFeed(tries ? 'lost' : 'wait');
-    const src = es = new EventSource('live');
+    setFeed(D.site && !heard ? 'site' : tries ? 'lost' : 'wait');
+    const src = es = new EventSource(D.site ? `http://127.0.0.1:${LIVE.port}/live` : 'live');
     const hear = () => { heard = Date.now(); tries = 0; };
     src.addEventListener('state', e => { hear(); feed = 'on'; applyState(JSON.parse(e.data)); });
     src.addEventListener('act', e => { hear(); onAct(JSON.parse(e.data)); });
     src.addEventListener('ping', hear);
     src.addEventListener('error', () => {
       if (src !== es || src.readyState === 1) return;
-      if (feed !== 'lost') setFeed('lost');
+      const f = D.site && !heard ? 'site' : 'lost'; // on the web, a server never reached is not one that was lost
+      if (feed !== f) setFeed(f);
       if (src.readyState === 2) { tries++; retryTimer = setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(4, tries))); }
     });
   }

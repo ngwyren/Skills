@@ -1042,6 +1042,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(403)
         return False
 
+    def end_headers(self):
+        """The skill network on GitHub Pages may read the page's feed and state from here, so it goes live when opened on
+        this machine. Only that one site, only reading: stopping needs a header no page elsewhere is let send."""
+        origin = self.headers.get('Origin')
+        if self.command in ('GET', 'OPTIONS') and origin and origin in self.server.origins:
+            self.send_header('Access-Control-Allow-Origin', origin)
+            self.send_header('Access-Control-Allow-Private-Network', 'true')  # a public page asking this machine
+            self.send_header('Vary', 'Origin')
+        super().end_headers()
+
+    def do_OPTIONS(self):  # the browser asks first before a public page reaches this machine
+        if not self.ours():
+            return
+        self.send_response(204)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
     def reply(self, code, body, ctype, packed=None):
         """packed: the body gzipped, sent instead where the browser takes it (a page through a tunnel loads in a
         quarter of the time)."""
@@ -1192,6 +1209,17 @@ def detach(a, page, url):
     return 1
 
 
+def site_origins():
+    """Where the skill network is published (GitHub Pages of this repository's owner, see tools/publish_site.py)."""
+    try:
+        url = subprocess.run(['git', '-C', os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'remote',
+                              'get-url', 'origin'], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    m = re.search(r'github\.com[:/]([^/]+)/', url)
+    return {f'https://{m.group(1).lower()}.github.io'} if m else set()
+
+
 def main():
     for s in (sys.stdout, sys.stderr):
         if s and hasattr(s, 'reconfigure'):
@@ -1234,6 +1262,7 @@ def main():
         print(f'port {a.port} is taken ({e}); try --port')
         return 1
     srv.hosts, srv.public = {f'127.0.0.1:{a.port}', f'localhost:{a.port}'}, a.public
+    srv.origins = site_origins()
     srv.packed, srv.pack_lock = (None, b'', b''), threading.Lock()  # the page, and the page gzipped, by its file's stamp
     srv.feed, srv.hub = Feed(a.claude_dir, page), Hub()
     halt = threading.Event()
