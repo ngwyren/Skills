@@ -107,6 +107,17 @@ GROUPS = [
      'nextlevelbuilder/ui-ux-pro-max-skill',
      'Dữ liệu thiết kế UI/UX tra cứu ngay trên máy: style, bảng màu theo loại sản phẩm, cặp font, hướng dẫn UX, '
      'biểu đồ và quy tắc cho từng stack, kèm script Python ghép thành cả một design system. Cần Python 3.'),
+    ('Marketing', 'marketing', 'FF8AD8', 'https://github.com/coreyhaines31/marketingskills',
+     'coreyhaines31/marketingskills, blader/humanizer',
+     'Bán hàng B2B và marketing của Corey Haines: tìm khách, email chào hàng, tài liệu bán hàng, ưu đãi, báo giá, '
+     'đối thủ, hội chợ, tâm lý người mua. Kèm humanizer để viết lại văn bản cho bớt giọng AI.'),
+    ('Web Design', 'web-design', '22B8CF', 'https://github.com/greensock/gsap-skills',
+     'greensock/gsap-skills, Leonxlnx/taste-skill, dickwu/apple-design-skill, emilkowalski/skills',
+     'Làm web đẹp và mượt: hiệu ứng GSAP chính hãng, Taste Skill cho trang công ty, luật thiết kế HIG của Apple '
+     'và chuyển động kiểu Apple của Emil Kowalski.'),
+    ('HyperFrames', 'hyperframes', 'F0E27A', 'https://github.com/heygen-com/hyperframes', 'heygen-com/hyperframes',
+     'Dựng video từ HTML với HyperFrames của HeyGen: chép lại phong cách một video, phụ đề, nhạc và hình, slideshow, '
+     'chuyển dự án Remotion sang. Cần Node.js; FFmpeg và Whisper đã cài trên máy.'),
     ('Khác', 'khac', '9C9C9C', '', 'chưa xếp nhóm',
      'Skill thêm vào sau mà script chưa biết thuộc bộ nào. Thêm một dòng cho commit của chúng trong group_of().'),
 ]
@@ -149,6 +160,12 @@ def group_of(name, commit):
         return 'Tự viết'
     if c.startswith('dbad12f'):
         return 'Archify'
+    if c.startswith(('6003697', '162ca83')):  # marketingskills, plus humanizer added with marketing-psychology
+        return 'Marketing'
+    if c.startswith(('8ff7b49', '482349f')):  # GSAP and Taste, the two Apple design skills
+        return 'Web Design'
+    if c.startswith('b3756b3'):
+        return 'HyperFrames'
     return None
 
 

@@ -83,11 +83,14 @@
   }
   // A rebuilt network keeps its shape: each skill's place is kept by name, so a skill learned since the page was last open
   // is laid in beside the skills it is closest to, and the rest stay where they were instead of being laid out anew.
-  const PLACES_KEY = 'skill-net3d-places';
+  // Each place keeps its skill's group too: a skill moved to another group is laid in again beside its new group.
+  // (v2: places kept before groups were stored are dropped once, so the network is laid out anew that one time.)
+  const PLACES_KEY = 'skill-net3d-places2';
   function savePlaces() {
     try {
       const v = {};
-      for (let i = 0; i < N; i++) v[nm(i)] = [+X[i].toFixed(1), +Y[i].toFixed(1), +Z[i].toFixed(1)];
+      for (let i = 0; i < N; i++) v[nm(i)] = [+X[i].toFixed(1), +Y[i].toFixed(1), +Z[i].toFixed(1), groups[gp(i)].name];
+      try { localStorage.removeItem('skill-net3d-places'); } catch (e) { /* ignore */ }
       localStorage.setItem(PLACES_KEY, JSON.stringify(v));
     } catch (e) { /* ignore */ }
   }
@@ -98,7 +101,9 @@
     const old = new Uint8Array(N), fresh = [];
     for (let i = 0; i < N; i++) {
       const p = v[nm(i)];
-      if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; old[i] = 1; }
+      if (Array.isArray(p) && p.length === 4 && p.slice(0, 3).every(Number.isFinite) && p[3] === groups[gp(i)].name) {
+        X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; old[i] = 1;
+      }
       else fresh.push(i);
     }
     if (N - fresh.length < N * .6) return null; // another network: lay it all out again
