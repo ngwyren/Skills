@@ -25,6 +25,7 @@ cross-origin access, so other websites cannot read what the sessions are doing. 
 """
 import argparse
 import glob
+import gzip
 import json
 import os
 import queue
@@ -1032,16 +1033,27 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def ours(self):
-        """Requests must be addressed to this server by name: a page from elsewhere cannot rebind its own name to us."""
-        if (self.headers.get('Host') or '').lower() in self.server.hosts:
+    def ours(self, read=False):
+        """Requests must be addressed to this server by name: a page from elsewhere cannot rebind its own name to us.
+        With --public, reading (the page and the feed) is open to any name, for a tunnel's public address; anything
+        that changes something (stopping the server) still has to come by this machine's own name."""
+        if (self.headers.get('Host') or '').lower() in self.server.hosts or (read and self.server.public):
             return True
         self.send_error(403)
         return False
 
-    def reply(self, code, body, ctype):
+    def reply(self, code, body, ctype, packed=None):
+        """packed: the body gzipped, sent instead where the browser takes it (a page through a tunnel loads in a
+        quarter of the time)."""
+        if packed is not None and 'gzip' in (self.headers.get('Accept-Encoding') or ''):
+            body = packed
+        else:
+            packed = None
         self.send_response(code)
         self.send_header('Content-Type', ctype)
+        self.send_header('Vary', 'Accept-Encoding')
+        if packed is not None:
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -1049,13 +1061,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self.ours():
+        if not self.ours(read=True):
             return
         path = self.path.split('?', 1)[0]
         if path in ('/', '/index.html', '/skill-network.html'):
             try:
-                with open(self.server.feed.page, 'rb') as f:
-                    self.reply(200, f.read(), 'text/html; charset=utf-8')
+                raw, packed = self.page()
+                self.reply(200, raw, 'text/html; charset=utf-8', packed)
             except OSError:
                 self.reply(503, 'skill-network.html is missing: run tools/build_obsidian_notes.py first.'.encode(),
                            'text/plain; charset=utf-8')
@@ -1068,6 +1080,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, json.dumps({'app': 'skill-live', 'pid': os.getpid()}).encode(), 'application/json')
         else:
             self.send_error(404)
+
+    def page(self):
+        """The page and its gzipped copy, packed again only when the file changes."""
+        path = self.server.feed.page
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+        with self.server.pack_lock:
+            if self.server.packed[0] != key:
+                with open(path, 'rb') as f:
+                    raw = f.read()
+                self.server.packed = (key, raw, gzip.compress(raw, 6))
+            return self.server.packed[1], self.server.packed[2]
 
     def do_POST(self):
         if not self.ours():
@@ -1147,6 +1171,8 @@ def detach(a, page, url):
     if os.name == 'nt' and os.path.exists(os.path.join(os.path.dirname(exe), 'pythonw.exe')):
         exe = os.path.join(os.path.dirname(exe), 'pythonw.exe')  # no console window
     cmd = [exe, os.path.abspath(__file__), page, '--port', str(a.port), '--claude-dir', a.claude_dir, '--no-open']
+    if a.public:
+        cmd.append('--public')
     out = open(LOG, 'ab')
     kw = dict(stdin=subprocess.DEVNULL, stdout=out, stderr=out, close_fds=True, cwd=tempfile.gettempdir())
     if os.name == 'nt':
@@ -1179,6 +1205,9 @@ def main():
     ap.add_argument('--open', action='store_true', help='open the page in the browser (default unless --detach)')
     ap.add_argument('--no-open', action='store_true', help='do not open the page in the browser')
     ap.add_argument('--stop', action='store_true', help='stop the server running on the port')
+    ap.add_argument('--public', action='store_true',
+                    help='let a tunnel (e.g. ssh -R 80:localhost:PORT nokey@localhost.run) show the page under a public '
+                         'address: anyone with it sees the network and the sessions; stopping still needs this machine')
     a = ap.parse_args()
     if a.stop:
         return stop(a.port)
@@ -1204,7 +1233,8 @@ def main():
     except OSError as e:
         print(f'port {a.port} is taken ({e}); try --port')
         return 1
-    srv.hosts = {f'127.0.0.1:{a.port}', f'localhost:{a.port}'}
+    srv.hosts, srv.public = {f'127.0.0.1:{a.port}', f'localhost:{a.port}'}, a.public
+    srv.packed, srv.pack_lock = (None, b'', b''), threading.Lock()  # the page, and the page gzipped, by its file's stamp
     srv.feed, srv.hub = Feed(a.claude_dir, page), Hub()
     halt = threading.Event()
     threading.Thread(target=watch, args=(srv.feed, srv.hub, halt), daemon=True).start()
