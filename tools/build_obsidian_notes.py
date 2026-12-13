@@ -112,9 +112,9 @@ GROUPS = [
      'Bán hàng B2B và marketing của Corey Haines: tìm khách, email chào hàng, tài liệu bán hàng, ưu đãi, báo giá, '
      'đối thủ, hội chợ, tâm lý người mua. Kèm humanizer để viết lại văn bản cho bớt giọng AI.'),
     ('Web Design', 'web-design', '22B8CF', 'https://github.com/greensock/gsap-skills',
-     'greensock/gsap-skills, Leonxlnx/taste-skill, dickwu/apple-design-skill, emilkowalski/skills',
+     'greensock/gsap-skills, Leonxlnx/taste-skill, pbakaus/impeccable, dickwu/apple-design-skill, emilkowalski/skills',
      'Làm web đẹp và mượt: hiệu ứng GSAP chính hãng, Taste Skill cho trang công ty, luật thiết kế HIG của Apple '
-     'và chuyển động kiểu Apple của Emil Kowalski.'),
+     'và chuyển động kiểu Apple của Emil Kowalski. Impeccable để soát và đánh bóng giao diện.'),
     ('HyperFrames', 'hyperframes', 'F0E27A', 'https://github.com/heygen-com/hyperframes', 'heygen-com/hyperframes',
      'Dựng video từ HTML với HyperFrames của HeyGen: chép lại phong cách một video, phụ đề, nhạc và hình, slideshow, '
      'chuyển dự án Remotion sang. Cần Node.js; FFmpeg và Whisper đã cài trên máy.'),
@@ -162,7 +162,7 @@ def group_of(name, commit):
         return 'Archify'
     if c.startswith(('6003697', '162ca83')):  # marketingskills, plus humanizer added with marketing-psychology
         return 'Marketing'
-    if c.startswith(('8ff7b49', '482349f')):  # GSAP and Taste, the two Apple design skills
+    if c.startswith(('8ff7b49', '482349f', '8e4a60e')):  # GSAP and Taste, the two Apple design skills, Impeccable and Emil's
         return 'Web Design'
     if c.startswith('b3756b3'):
         return 'HyperFrames'
