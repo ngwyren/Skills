@@ -16,6 +16,29 @@
       GR[k] = ds[Math.floor((ds.length - 1) * .9)];
     }
   }
+  function bestYaw() { // the first view: the turn at which the group names sit clearest of the other clusters and names
+    const ks = []; for (let k = 0; k < GN; k++) if (gSize[k]) ks.push(k);
+    const D = fitD, c2 = Math.cos(PITCH0), s2 = Math.sin(PITCH0), n = GN;
+    const px = new Float64Array(n), py = new Float64Array(n), pr = new Float64Array(n), ly = new Float64Array(n);
+    let best = YAW0, bestS = Infinity;
+    for (let t = 0; t < 72; t++) {
+      const yaw = YAW0 + t * TAU / 72, c1 = Math.cos(yaw), s1 = Math.sin(yaw);
+      for (const k of ks) { // as proj() sees it from the start distance, per unit of focal length
+        const x = GC[k * 3], y = GC[k * 3 + 1], z = GC[k * 3 + 2], z1 = c1 * z - s1 * x, dep = Math.max(NEAR, D - (c2 * z1 + s2 * y));
+        px[k] = (c1 * x + s1 * z) / dep; py[k] = (c2 * y - s2 * z1) / dep; pr[k] = GR[k] / dep;
+        ly[k] = py[k] + pr[k] * .9 + .02; // the name sits just above its cluster, as drawLabels() puts it
+      }
+      let sc = Math.min(t, 72 - t) * 1e-3; // on a tie, the turn nearest the usual one
+      for (const a of ks) for (const b of ks) {
+        if (a === b) continue;
+        const d = Math.hypot(px[a] - px[b], ly[a] - py[b]), r = pr[b] + .025; // a's name over b's cluster
+        if (d < r) sc += (r - d) / r;
+        if (a < b && Math.abs(px[a] - px[b]) < .09 && Math.abs(ly[a] - ly[b]) < .04) sc += 1; // two names on each other
+      }
+      if (sc < bestS) { bestS = sc; best = yaw; }
+    }
+    return best;
+  }
   const QX = new Float64Array(L), QY = new Float64Array(L), QZ = new Float64Array(L), LEN = new Float64Array(L), CROSS = new Uint8Array(L);
   function buildLinks() { // each axon bows a little to one side; the long ones between clusters bow more
     const rand = rng(11);

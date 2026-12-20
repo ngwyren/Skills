@@ -36,7 +36,7 @@
       if (!loadLayout()) { fresh = placeNew(); if (!fresh) layout(); saveLayout(); }
       savePlaces();
       measure(); buildLinks();
-      cam.d = fitD; fly = null; zoomTo = null; // a wheel or a key before the start was sized for no network
+      cam.d = fitD; cam.yaw = bestYaw(); fly = null; zoomTo = null; // a wheel or a key before the start was sized for no network
       ctx.font = `500 10.5px ${FONT}`;
       for (let i = 0; i < N; i++) LW[i] = ctx.measureText(nm(i)).width;
       setLive(live);
