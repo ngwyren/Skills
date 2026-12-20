@@ -81,7 +81,7 @@
       return;
     }
     // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
-    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: !e.ctrlKey && (e.shiftKey !== slides(e)), zoom: e.ctrlKey,
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: !e.ctrlKey && (e.shiftKey !== slides(e)), zoom: e.ctrlKey, shift: e.shiftKey,
       still: NAV === 'mouse' && e.pointerType === 'mouse' && e.button === 0, mid: e.pointerType === 'mouse' && e.button === 1 };
     // with a mouse, as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks.
     // With a touchpad a press and drag slides it (with Shift it turns): on a Mac set to drag with three fingers, a
@@ -132,7 +132,7 @@
         if (again) { resetView(); touched(); }
         return;
       }
-      if (d.pan || d.zoom) return;
+      if (d.zoom || (d.pan && d.shift)) return; // a press held with Shift or Ctrl and let go unmoved does nothing; a bare tap is a click
       const now = performance.now(), again = now - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14;
       tap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
       if (again) { resetView(); return; } // a double click or double tap, anywhere: back to the starting view
