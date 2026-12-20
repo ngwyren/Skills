@@ -62,6 +62,7 @@
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no auto-scroll on the middle button
   let rtap = { t: 0, x: 0, y: 0 }, mtap = { t: 0, x: 0, y: 0 };
+  const slides = e => NAV === 'touchpad' && e.pointerType === 'mouse' && e.button === 0; // a touchpad's press and drag
   cv.addEventListener('pointerdown', e => {
     if (!ready) return;
     if (e.button === 2) { // the right button only does one thing: pressed twice, the view goes back to the start
@@ -80,10 +81,11 @@
       return;
     }
     // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
-    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: e.shiftKey && !e.ctrlKey, zoom: e.ctrlKey,
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: !e.ctrlKey && (e.shiftKey !== slides(e)), zoom: e.ctrlKey,
       still: NAV === 'mouse' && e.pointerType === 'mouse' && e.button === 0, mid: e.pointerType === 'mouse' && e.button === 1 };
     // with a mouse, as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks.
-    // With a touchpad there is no middle button, so a press and drag does the same
+    // With a touchpad a press and drag slides it (with Shift it turns): on a Mac set to drag with three fingers, a
+    // three-finger drag arrives as just such a press and drag, so three fingers move the network and two turn it.
     touched();
   });
   cv.addEventListener('pointermove', e => {

@@ -1,6 +1,6 @@
   // ---------- navigation: a mouse or a touchpad ----------
   // With a touchpad: two fingers turn the network (with Shift they slide it), a pinch or Cmd/Ctrl + two fingers zooms, a
-  // press and drag turns it too, and 0, a double tap or a double tap with two fingers goes back to the start. A page never sees three
+  // press and drag (or a three-finger drag, on a Mac set so) slides it, with Shift it turns, and 0, a double tap or a double tap with two fingers goes back to the start. A page never sees three
   // fingers on a touchpad: where the system turns a three-finger tap into a middle click (Linux, Windows when set so, a
   // Mac with a helper app), two of them reset the view as well. A Mac alone sends nothing for it.
   const NAVSEEN_KEY = 'skill-net-nav-seen';

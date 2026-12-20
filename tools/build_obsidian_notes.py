@@ -432,8 +432,8 @@ root = ['---', 'tags:', '  - nhom-skill', '---', '# Tất cả skill', '',
         'như bản gốc.', '', '| Nhóm | Số skill | Nguồn |', '|---|---:|---|', *rows, '',
         '## Xem dạng mạng', '',
         f'- **Mạng nơ-ron skill 3D:** [mở skill-network.html]({PAGE_URL}) (mở bằng trình duyệt). Mỗi skill là một nơ-ron, '
-        'skill cùng nhóm tụ thành một cụm, đường mảnh nối các skill gần nghĩa. Mạng luôn tự quay chậm; kéo để xoay, cuộn để '
-        'phóng to, bấm một nơ-ron để bay tới gần, đọc mô tả tiếng Việt của nó và mở lại ghi chú ở đây; bấm tên một nhóm '
+        'skill cùng nhóm tụ thành một cụm, đường mảnh nối các skill gần nghĩa. Mạng luôn tự quay chậm; trên touchpad vuốt hai ngón để xoay, kéo '
+        'ba ngón để di chuyển, chụm hai ngón để phóng to (chuột: kéo nút giữa để xoay, cuộn để phóng to), bấm một nơ-ron để bay tới gần, đọc mô tả tiếng Việt của nó và mở lại ghi chú ở đây; bấm tên một nhóm '
         'để chỉ xem nhóm đó. Chữ trên trang là tiếng Anh, riêng mô tả skill là tiếng Việt.',
         f'- **Theo dõi các phiên Claude:** khi server `tools/skill_live.py` chạy, trang ở [{LIVE_URL}]({LIVE_URL}) cho thấy '
         'phiên nào đang làm việc: skill mà một phiên đang dùng có màu đen, skill không chạy màu xám. Mở trang từ file cũng '
