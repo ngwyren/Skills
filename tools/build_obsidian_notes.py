@@ -8,7 +8,7 @@ What it writes:
 - <vault>/Skills/Nhóm <group>.md: one note per source group, and <vault>/Skills/Tất cả skill.md as the index.
 - <vault>/Skills/skill-network.html: the same skills as a 3D network of neurons that turns slowly and can be rotated,
   one cluster per group (the page put together from tools/skill_network/ and filled with the data), linked from the index note and opened in a
-  browser. Clicking a skill there opens its note in Obsidian. Served by tools/skill_live.py, the page also follows
+  browser. Clicking a skill there opens its card. Served by tools/skill_live.py, the page also follows
   the Claude Code sessions on this machine: skills they are using turn black, the rest stay grey. The page is in
   English; an opened skill's description shows in Vietnamese, from tools/skills_vi.json.
 - The Graph view look in <vault>/.obsidian/graph.json and the CSS snippet <vault>/.obsidian/snippets/skill-graph.css
@@ -493,7 +493,7 @@ def web_repo():
     return f'https://github.com/{slug}/blob/{branch}'
 
 
-net = {'vault': os.path.basename(os.path.normpath(os.path.abspath(VAULT))), 'repo': web_repo() if SITE else REPO_URL,
+net = {'repo': web_repo() if SITE else REPO_URL,
        'live': {'port': LIVE_PORT} if SITE else {'port': LIVE_PORT, 'cmd': LIVE_CMD}, 'site': SITE,
        'groups': [{'name': n, 'label': PAGE_NAME[n][0] if n in PAGE_NAME else n, 'color': '#' + G[n]['color'].lower(),
                    'source': PAGE_NAME[n][1] if n in PAGE_NAME else G[n]['label']} for n in order],

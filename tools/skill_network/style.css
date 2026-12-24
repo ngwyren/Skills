@@ -265,8 +265,6 @@
     transition-timing-function: ease-out; }
   .btn:hover { border-color: rgba(var(--ink-rgb), .32); }
   .btn:active { transform: scale(.97); }
-  .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-  .btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); border-color: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
   .btn.trail { padding-right: 11px; } /* the arrow concentric with the round end */
 
   .tip { left: 0; top: 0; pointer-events: none; }

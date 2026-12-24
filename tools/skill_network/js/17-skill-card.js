@@ -48,8 +48,7 @@
     $('cName').textContent = nm(i);
     $('cSub').textContent = `${glabel(g)} · ${groups[g].source}`;
     renderDesc(i); renderRel(i); renderRun(i);
-    $('cNote').href = noteUri(i); $('cFile').href = fileUri(i);
-    $('cNote').hidden = !!D.site; // on the web, a visitor has no Obsidian vault of these notes
+    $('cFile').href = fileUri(i);
     setTone(i);
     const opening = card.hidden || wave.closing;
     if (opening) { cardSide = 0; cross = null; } // a card that opens picks its side afresh

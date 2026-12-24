@@ -29,9 +29,9 @@
     el.style.setProperty('--run', `rgb(${c})`); el.style.setProperty('--run-ink', dark ? '#111418' : '#fff');
   }
   const mix =(a, b, t) => a.split(',').map((v, k) => Math.round(+v + (+b.split(',')[k] - v) * t)).join(',');
-  const noteUri = i => 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' +
-    encodeURIComponent('Skills/' + groups[gp(i)].name + '/' + nm(i));
-  const fileUri = i => D.repo + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
+  // a page served by skill_live.py may not open a file on the disk, so there the server hands the SKILL.md out
+  const served = !D.site && /^https?:$/.test(location.protocol);
+  const fileUri = i => (served ? 'skill' : D.repo) + '/' + encodeURIComponent(nm(i)) + '/SKILL.md';
   function rng(a) {
     return () => {
       a = (a + 0x6D2B79F5) | 0;

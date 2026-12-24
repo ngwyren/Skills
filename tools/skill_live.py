@@ -1027,6 +1027,10 @@ def watch(feed, hub, halt):
         halt.wait(POLL)
 
 
+REPO = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # each skill is a folder here
+SKILL_PATH = re.compile(r'/skill/([A-Za-z0-9_-][A-Za-z0-9._-]*)/SKILL\.md')  # one folder name: no slash, no way up
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'skill-live'
 
@@ -1095,7 +1099,20 @@ class Handler(BaseHTTPRequestHandler):
                        'application/json; charset=utf-8')
         elif path == '/health':
             self.reply(200, json.dumps({'app': 'skill-live', 'pid': os.getpid()}).encode(), 'application/json')
+        elif SKILL_PATH.fullmatch(path):
+            self.skill(SKILL_PATH.fullmatch(path)[1])
         else:
+            self.send_error(404)
+
+    def skill(self, name):
+        """A skill's SKILL.md as plain text: the page may not open files on the disk itself."""
+        path = os.path.realpath(os.path.join(REPO, name, 'SKILL.md'))
+        try:
+            if os.path.normcase(path) != os.path.normcase(os.path.join(REPO, name, 'SKILL.md')):
+                raise OSError('a link that leads elsewhere')
+            with open(path, 'rb') as f:
+                self.reply(200, f.read(), 'text/plain; charset=utf-8')
+        except OSError:
             self.send_error(404)
 
     def page(self):
