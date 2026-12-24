@@ -59,18 +59,13 @@
   function nameTip(i) { hov = tipAt = i; $('tipName').textContent = nm(i); $('tipGroup').textContent = glabel(gp(i)) + runWord(i); dirty = true; }
   const ptrs = new Map();
   let tap = { t: -1e9, x: 0, y: 0 };
-  cv.addEventListener('contextmenu', e => e.preventDefault());
+  let rEnd = -1e9; // when the right button was last let go: a drag may end over a panel, and no menu should open there either
+  addEventListener('contextmenu', e => { if (e.target === cv || (drag && drag.right) || performance.now() - rEnd < 200) e.preventDefault(); });
   cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no auto-scroll on the middle button
   let rtap = { t: 0, x: 0, y: 0 }, mtap = { t: 0, x: 0, y: 0 };
   const slides = e => NAV === 'touchpad' && e.pointerType === 'mouse' && e.button === 0; // a touchpad's press and drag
   cv.addEventListener('pointerdown', e => {
     if (!ready) return;
-    if (e.button === 2) { // the right button only does one thing: pressed twice, the view goes back to the start
-      const now = performance.now(), again = now - rtap.t < 450 && Math.hypot(e.clientX - rtap.x, e.clientY - rtap.y) < 14;
-      rtap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
-      if (again) { resetView(); touched(); }
-      return;
-    }
     cv.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 2) { // two fingers: pinch to zoom, move together to slide
@@ -80,10 +75,12 @@
       fly = null; zoomTo = null; wy = wp = 0;
       return;
     }
+    const right = e.pointerType === 'mouse' && e.button === 2;
     // a press alone stops nothing: the turn and any flight go on until the pointer actually moves
-    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, pan: !e.ctrlKey && (e.shiftKey !== slides(e)), zoom: e.ctrlKey, shift: e.shiftKey,
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, right, pan: right || (!e.ctrlKey && (e.shiftKey !== slides(e))), zoom: !right && e.ctrlKey, shift: e.shiftKey,
       still: NAV === 'mouse' && e.pointerType === 'mouse' && e.button === 0, mid: e.pointerType === 'mouse' && e.button === 1 };
     // with a mouse, as in Blender: the middle button turns, with Shift it slides, with Ctrl it zooms; the left button only clicks.
+    // The right button held and dragged slides it too, with a mouse or a touchpad.
     // With a touchpad a press and drag slides it (with Shift it turns): on a Mac set to drag with three fingers, a
     // three-finger drag arrives as just such a press and drag, so three fingers move the network and two turn it.
     touched();
@@ -125,7 +122,14 @@
     if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return; }
     if (!drag) return;
     const d = drag; drag = null; cv.classList.remove('drag');
+    if (d.right) rEnd = performance.now();
     if (!d.moved) {
+      if (d.right) { // a right click alone does nothing; twice, and the view goes back to the start
+        const now = performance.now(), again = now - rtap.t < 450 && Math.hypot(e.clientX - rtap.x, e.clientY - rtap.y) < 14;
+        rtap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+        if (again) { resetView(); touched(); }
+        return;
+      }
       if (d.mid) { // a middle click is what a three-finger tap arrives as, where the system sends one: twice, and the view goes back
         const now = performance.now(), again = now - mtap.t < 500 && Math.hypot(e.clientX - mtap.x, e.clientY - mtap.y) < 24;
         mtap = again ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
