@@ -80,9 +80,9 @@ GROUPS = [
     ('ECC', 'ecc', '338CED', 'https://github.com/affaan-m/ECC', 'affaan-m/ECC',
      'Bộ lớn nhất, từ Everything Claude Code 2.2.3: mẫu code cho từng ngôn ngữ và framework, kiểm thử, '
      'bảo mật, vận hành agent, nghiên cứu, nội dung và vận hành kinh doanh.'),
-    ('Blender', 'blender', 'E76624', 'https://github.com/arjun988/blender-skills', 'arjun988/blender-skills',
+    ('Blender', 'blender', 'E76624', 'https://github.com/arjun988/blender-skills', 'arjun988/blender-skills, TiElixir/blender-anything',
      'Dựng 3D trong Blender qua MCP: mô hình, vật liệu, ánh sáng, máy quay, animation, phong cách hình ảnh, '
-     'thể loại game và xuất file sang game engine.'),
+     'thể loại game và xuất file sang game engine. Kèm blender-anything để dựng lại cảnh thật từ video.'),
     ('Matt Pocock', 'matt-pocock', '00A888', 'https://github.com/mattpocock/skills', 'mattpocock/skills',
      'Quy trình làm phần mềm của Matt Pocock: hỏi kỹ yêu cầu, viết spec, chia ticket, implement, code review, '
      'mô hình miền, bàn giao và dạy học.'),
@@ -145,6 +145,8 @@ def group_of(name, commit):
     """The group of a skill, from the commit that first added its SKILL.md."""
     if name == 'ui-ux-pro-max':  # by name: it gets its group before it is committed, so it is born into it on the page
         return 'UI UX Pro Max'
+    if name == 'blender-anything':  # from another repo than the rest of the group, but the same subject
+        return 'Blender'
     c = commit or ''
     if c.startswith('5903c7f'):
         return 'ECC'

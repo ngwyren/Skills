@@ -1,0 +1,10 @@
+source: https://github.com/TiElixir/blender-anything
+commit: 6b7f37916a9d6ca59ec1fb385ed9f99f24a19459
+version: 0.1.1
+installed: 2026-12-25
+scope: 1 skill (blender-anything), copied unmodified from the repo's skills/blender-anything folder (22 files, about 170 KB)
+skipped: the sample scenes in examples/ (SKILL.md points to examples/rebuild_example.py there), the tests, the docs and the plugin files
+license: MIT, LICENSE-blender-anything at the repo root (the skill folder ships none)
+what it is: a workflow and Python scripts that rebuild a real place in Blender from a phone video: frames, marks, camera solve, measuring, building, light matching and comparison with the footage. A LiDAR or photogrammetry scan can check it.
+needs: Blender 5 (the author tested 5.3), ffmpeg and ffprobe on PATH, Python 3.10+ with numpy, scipy and pillow, which the skill has the agent install in a .venv in the project folder. RealityScan is optional.
+network: the scripts make no network calls of their own; they run ffmpeg, ffprobe and, if used, RealityScan.
