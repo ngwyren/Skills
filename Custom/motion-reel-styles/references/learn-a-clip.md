@@ -11,6 +11,8 @@ For when a link or video file arrives with "học", "learn this", "phân tích c
 5. Videos in a Vimeo frame: open `https://player.vimeo.com/video/<id>` in the tab, then sample as usual.
 6. For a tutorial, write down the layer order, blend modes and every value, and mark the ones that were not visible.
 
+7. **A template pack or project file (.aep)** tells more than its video. Unpack each one into its own empty folder, open it in After Effects with `scripts/aep_read.jsx`, and read the notes with `scripts/aep_show.py`: keys, influence and speed, effects with their values, expressions. Look at stills too, every half second in one sheet, so that you know what a number looks like. **Go through every scene, not only the main idea of each pack:** list all compositions first, and write beside each one where it went, or that it was left out and why. Keep that table in the result (see `references/ae-kit.md`). "Is that everything?" can then be answered from the table, not from memory. Bought items stay out of the repository: learn how they are built, then write your own.
+
 Ask these of every scene: What is the one thing seen? What does it turn into? What is real 3D, and what is flat pictures in front of a camera? Which material or texture comes back every time?
 
 ## 2. Distil
@@ -30,7 +32,7 @@ Compare with what is already here first. A clip that is 80% like an existing pac
 
 A clip can give two of these, a pack and the template of its best scene for example.
 
-**A template** builds its composition by itself in After Effects. All that changes is in one block at the top: pictures, words, colours, size, length. It uses only effects that come with After Effects, or falls back to them when a plugin is missing. It starts with placeholders, so it runs before anyone has chosen pictures. It counts as a template only after it has run and its stills have been compared with the clip; until then call it a recipe. Leave out `app.beginUndoGroup` when it builds hundreds of layers and will be run again and again: with it three runs in one session took 15, 28 and 47 seconds, without it 15 and 13. Web or Remotion templates follow the same rule when the person works there.
+**A template** builds its composition by itself in After Effects. All that changes is in one block at the top: pictures, words, colours, size, length. It uses only effects that come with After Effects, or falls back to them when a plugin is missing. It starts with placeholders, so it runs before anyone has chosen pictures. It counts as a template only after it has run and its stills have been compared with the clip; until then call it a recipe. Stills are enough for that; render a film only when the person asks for one. Leave out `app.beginUndoGroup` when it builds hundreds of layers and will be run again and again: with it three runs in one session took 15, 28 and 47 seconds, without it 15 and 13. Web or Remotion templates follow the same rule when the person works there.
 
 No logo, picture, person, sentence or file of the author goes into a pack or template. Name the source with a link.
 

@@ -1,6 +1,6 @@
 ---
 name: motion-reel-styles
-description: Motion style packs for showreels, recaps, launches, brand videos and kinetic type, measured from real work - Wrapped (dark data, dither, decoding type), ElevenLabs (minimal off-white, morphing shapes), Island (premium green and cream, soft 3D cards), Hectre (one real object carries the film) and Type & Stroke (moving words, hand-drawn lines, outlines that swallow the screen, after Buff Motion and OVO), plus a CRT finish and a ready After Effects type template. Use whenever someone names one of these looks ("style Island", "kiểu Buff Motion", "giống Wrapped", "kiểu quả táo", "hiệu ứng CRT"), wants type or lines animated ("chữ chạy", "nét vẽ", "stroke"), or wants a motion graphics video, reel, promo, product film or title sequence that feels smooth, premium or fast-cut and gives no other reference, even if they only say "làm video motion đẹp". Also use when the user sends a video, reel or studio link to learn from ("học", "phân tích clip", "learn this") or wants a clip turned into a skill or template.
+description: Motion style packs for showreels, recaps, launches, brand videos and kinetic type, measured from real work - Wrapped (dark data, dither), ElevenLabs (minimal, morphing shapes), Island (premium green and cream, 3D cards), Hectre (one real object carries the film), Type & Stroke (moving words, drawn lines, after Buff Motion and OVO) - plus a CRT finish and ready After Effects scripts (a type film, a kit of 46 scenes - text moves, carousels, clicks, transitions, lists, chrome, dither, match cut, search box, end card). Use whenever someone names one of these looks ("style Island", "kiểu Buff Motion", "hiệu ứng CRT"), wants type, lines or a picture carousel animated ("chữ chạy", "nét vẽ", "băng chuyền ảnh"), an After Effects template, or a motion graphics video, reel, promo, product film or title that feels premium, even if they only say "làm video motion đẹp". Also use when the user sends a video, reel, studio link or template pack to learn from ("học", "phân tích clip") or to turn into a skill or template.
 ---
 
 # Motion reel styles
@@ -17,13 +17,15 @@ Five looks, one finish, one shared way of cutting. This skill decides how the vi
 | A product or app that is about one real thing (a fruit, a shoe, a parcel) and turns it into an answer or a number | **Hectre** | `references/hectre-hero-object.md` |
 | Words are the picture: a manifesto, hiring post, slogan, studio reel; or lines that draw themselves | **Type & Stroke** | `references/type-and-stroke.md`, template `assets/templates/kinetic-type.jsx` |
 
+**Single scenes, ready made:** `assets/templates/ae-kit.jsx` builds 46 scenes in After Effects from words and pictures: text moves, carousels, tiles with a pointer, changes from one subject to the next, a counter, a feature list, windows in depth, coins, posters, chrome, dither, silk, glass, match cut, search box, an end card for logo and name. Read `references/ae-kit.md` to choose one, to run it, or for the numbers of a move in another tool. Give a scene the colours of the chosen pack.
+
 A dark scene with numbers or interface that looks flat can also get the **CRT finish**: `references/crt-finish.md`. It is a layer of effects on top of a pack, not a pack.
 
 Say in one line which pack you chose and why. Read only that file, and keep to it: each pack gets its identity from a narrow palette and a few repeated moves, so mixing two packs loses both. The exception is **Type & Stroke**: its tables of type and stroke moves may be used inside any pack, one or two moves at a time, in that pack's colours.
 
 Use the person's own brand colours and font when they have them. The pack then supplies the roles (background, text, one accent), the pace and the moves.
 
-**A new clip to learn?** Follow `references/learn-a-clip.md`: study it with `scripts/clip_probe.js`, distil it, and package it as a pack, a finish or a template. The packs here grew that way.
+**A new clip to learn?** Follow `references/learn-a-clip.md`: study it with `scripts/clip_probe.js`, distil it, and package it as a pack, a finish or a template. It also says how to read a template project (.aep). The packs here grew that way.
 
 ## 2. The rules the packs share
 
@@ -102,5 +104,7 @@ Sound was measured on 2027-01-02 by recording each post as it played in the brow
 The Beat rules and rule 10 were also tried on a 15-second piece in the Wrapped pack at 160 BPM. Island was built as a 28-second showreel in After Effects on 2027-01-02. ElevenLabs and Hectre have not been built yet, and the CRT finish has only been read from its tutorial.
 
 Type & Stroke was added on 2027-01-02 and built as a 24-second film in After Effects; its stroke numbers come from the keyframes in the studio's own site files.
+
+The After Effects kit was added on 2027-01-02 and extended on 2027-01-03 from ten bought templates. Its method and most of its numbers were read from their keyframes, then set again for these scenes; what was tested is at the end of `references/ae-kit.md`.
 
 Hectre and the CRT finish were studied on 2027-01-02 the same way: the whole film every 0.25 s, its transitions every 0.04-0.1 s, settings read from enlarged frames. The first four packs agree on rules 1 to 9 except that Hectre's text beats are shorter.
